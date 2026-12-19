@@ -1,0 +1,16 @@
+# 银安药伴日志轮转：按天切割，保留 14 天，压缩归档
+# 部署时复制到 /etc/logrotate.d/yaoban
+
+/opt/medfood/logs/*.log {
+    daily
+    rotate 14
+    compress
+    delaycompress
+    missingok
+    notifempty
+    create 0644 www-data www-data
+    sharedscripts
+    postrotate
+        systemctl reload yaoban >/dev/null 2>&1 || true
+    endscript
+}
