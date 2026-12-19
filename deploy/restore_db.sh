@@ -22,6 +22,9 @@ read -rp "确认继续？(yes/no): " CONFIRM
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 tar -xzf "$ARCHIVE" -C "$TMP"
+mkdir -p "$APP_DIR/instance"
 cp -f "$TMP/yaoban.db" "$APP_DIR/instance/yaoban.db"
+[ -f "$TMP/yaoban.db-wal" ] && cp -f "$TMP/yaoban.db-wal" "$APP_DIR/instance/yaoban.db-wal" || true
+[ -f "$TMP/yaoban.db-shm" ] && cp -f "$TMP/yaoban.db-shm" "$APP_DIR/instance/yaoban.db-shm" || true
 
 echo "[$(date '+%F %T')] 已从 $ARCHIVE 恢复数据库"
