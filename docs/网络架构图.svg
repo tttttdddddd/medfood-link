@@ -47,7 +47,7 @@
 
   <rect x="410" y="390" width="160" height="66" rx="10" fill="#e8f2ec" stroke="#2f6b4f" stroke-width="1.5"/>
   <text x="490" y="418" text-anchor="middle" font-size="14" font-weight="600" fill="#1f3d30">Gunicorn :8000</text>
-  <text x="490" y="438" text-anchor="middle" font-size="11" fill="#55705f">WSGI · 2 worker</text>
+  <text x="490" y="438" text-anchor="middle" font-size="11" fill="#55705f">WSGI · 1 worker</text>
 
   <rect x="660" y="390" width="160" height="66" rx="10" fill="#e8f2ec" stroke="#2f6b4f" stroke-width="1.5"/>
   <text x="740" y="418" text-anchor="middle" font-size="14" font-weight="600" fill="#1f3d30">Flask 应用</text>

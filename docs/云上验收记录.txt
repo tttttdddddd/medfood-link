@@ -1,0 +1,83 @@
+银安药伴 · 阿里云 ECS 云上验收记录（采集时间 2026-12-20 00:42 CST）
+实例 i-bp13t5r0xuq6f7oy538n（华东1·杭州） 公网 121.41.85.24  私网 192.168.0.163
+Ubuntu 22.04.5 / 2 vCPU / 1 GiB / 系统盘 ESSD 40 GiB  安全组 sg-bp13t5r0xuq6f7owcvb1
+采集方式：SSH 密钥登录后执行 systemctl / ss / sshd -T / crontab / ls / tail / openssl / ORM 统计，原始输出如下。
+===== 1. 系统时间与主机 =====
+Sun Dec 20 12:42:56 AM CST 2026
+iZbp13t5r0xuq6f7oy538nZ
+
+===== 2. 应用服务状态 =====
+● yaoban.service - YaoBan Flask Application (gunicorn)
+     Loaded: loaded (/etc/systemd/system/yaoban.service; enabled; vendor preset: enabled)
+     Active: active (running) since Sat 2026-12-19 23:52:29 CST; 50min ago
+   Main PID: 6596 (gunicorn)
+      Tasks: 2 (limit: 953)
+     Memory: 54.5M
+        CPU: 1.767s
+     CGroup: /system.slice/yaoban.service
+             ├─6596 /opt/medfood/venv/bin/python3 /opt/medfood/venv/bin/gunicorn --workers=1 --bind=127.0.0.1:8000 --timeout=60 --access-logfile=/opt/medfood/logs/gunicorn-access.log --error-logfile=/opt/medfood/logs/gunicorn-error.log app:app
+             └─6604 /opt/medfood/venv/bin/python3 /opt/medfood/venv/bin/gunicorn --workers=1 --bind=127.0.0.1:8000 --timeout=60 --access-logfile=/opt/medfood/logs/gunicorn-access.log --error-logfile=/opt/medfood/logs/gunicorn-error.log app:app
+
+nginx: the configuration file /etc/nginx/nginx.conf syntax is ok
+nginx: configuration file /etc/nginx/nginx.conf test is successful
+
+===== 3. 监听端口(22/80/443/3306/8000/33060) =====
+LISTEN 0      2048       127.0.0.1:8000      0.0.0.0:*    users:(("gunicorn",pid=6604,fd=7),("gunicorn",pid=6596,fd=7))                    
+LISTEN 0      511          0.0.0.0:443       0.0.0.0:*    users:(("nginx",pid=6312,fd=13),("nginx",pid=6311,fd=13),("nginx",pid=896,fd=13))
+LISTEN 0      128          0.0.0.0:22        0.0.0.0:*    users:(("sshd",pid=6810,fd=3))                                                   
+LISTEN 0      511          0.0.0.0:80        0.0.0.0:*    users:(("nginx",pid=6312,fd=6),("nginx",pid=6311,fd=6),("nginx",pid=896,fd=6))   
+LISTEN 0      128             [::]:22           [::]:*    users:(("sshd",pid=6810,fd=4))                                                   
+
+===== 4. SSH 生效配置 =====
+permitrootlogin without-password
+pubkeyauthentication yes
+passwordauthentication no
+
+===== 5. MySQL 状态(应为 disabled/inactive) =====
+disabled
+inactive
+
+===== 6. 备份定时任务 =====
+0 3 * * * /opt/medfood/deploy/backup_db.sh >> /opt/medfood/logs/cron-backup.log 2>&1
+
+===== 7. 备份归档列表 =====
+total 4
+-rw-r--r-- 1 root root 2802 Dec 19 23:51 yaoban-20261219-235129.tar.gz
+
+===== 8. 备份脚本日志 backup.log =====
+[2026-12-19 23:51:29] 备份完成：/opt/medfood/backups/yaoban-20261219-235129.tar.gz
+
+===== 9. 应用日志样例 yaoban.log(尾6行) =====
+2026-12-20 00:40:03,369 INFO app GET /api/medicines -> 200 (3ms) ip=127.0.0.1
+2026-12-20 00:40:03,569 INFO app GET /api/drug-foods -> 200 (3ms) ip=127.0.0.1
+2026-12-20 00:40:03,650 INFO app GET /api/food-foods -> 200 (3ms) ip=127.0.0.1
+2026-12-20 00:41:37,261 INFO app GET / -> 200 (1ms) ip=127.0.0.1
+2026-12-20 00:41:37,369 INFO app GET /api/drug-foods -> 200 (1ms) ip=127.0.0.1
+2026-12-20 00:41:37,397 INFO app GET /api/food-foods -> 200 (2ms) ip=127.0.0.1
+
+===== 10. Gunicorn 访问日志(尾5行) =====
+127.0.0.1 - - [20/Dec/2026:00:40:03 +0800] "GET /api/drug-foods HTTP/1.0" 200 3293 "-" "Mozilla/5.0 (Windows NT 10.0; Microsoft Windows 10.0.26300; zh-CN) PowerShell/7.6.4"
+127.0.0.1 - - [20/Dec/2026:00:40:03 +0800] "GET /api/food-foods HTTP/1.0" 200 2650 "-" "Mozilla/5.0 (Windows NT 10.0; Microsoft Windows 10.0.26300; zh-CN) PowerShell/7.6.4"
+127.0.0.1 - - [20/Dec/2026:00:41:37 +0800] "GET / HTTP/1.0" 200 18028 "-" "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/147.0.0.0 Safari/537.36"
+127.0.0.1 - - [20/Dec/2026:00:41:37 +0800] "GET /api/drug-foods HTTP/1.0" 200 3293 "https://121.41.85.24/" "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/147.0.0.0 Safari/537.36"
+127.0.0.1 - - [20/Dec/2026:00:41:37 +0800] "GET /api/food-foods HTTP/1.0" 200 2650 "https://121.41.85.24/" "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/147.0.0.0 Safari/537.36"
+
+===== 11. Nginx 访问日志(尾5行) =====
+221.226.76.8 - - [20/Dec/2026:00:40:03 +0800] "GET /api/food-foods HTTP/1.1" 200 2650 "-" "Mozilla/5.0 (Windows NT 10.0; Microsoft Windows 10.0.26300; zh-CN) PowerShell/7.6.4"
+221.226.76.8 - - [20/Dec/2026:00:41:37 +0800] "GET / HTTP/1.1" 200 6678 "-" "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/147.0.0.0 Safari/537.36"
+221.226.76.8 - - [20/Dec/2026:00:41:37 +0800] "GET /static/css/style.css?v=12 HTTP/1.1" 200 50179 "https://121.41.85.24/" "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/147.0.0.0 Safari/537.36"
+221.226.76.8 - - [20/Dec/2026:00:41:37 +0800] "GET /api/drug-foods HTTP/1.1" 200 3293 "https://121.41.85.24/" "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/147.0.0.0 Safari/537.36"
+221.226.76.8 - - [20/Dec/2026:00:41:37 +0800] "GET /api/food-foods HTTP/1.1" 200 2650 "https://121.41.85.24/" "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/147.0.0.0 Safari/537.36"
+
+===== 12. 证书信息 =====
+subject=CN = 121.41.85.24
+notBefore=Dec 19 15:47:15 2026 GMT
+notAfter=Mar 19 15:47:15 2027 GMT
+X509v3 Subject Alternative Name: 
+    IP Address:121.41.85.24
+
+===== 13. 数据库条数 =====
+药品 Drug: 1
+用药说明 DrugExplain: 3
+药食冲突 DrugFoodConflict: 16
+食食相克 FoodFoodConflict: 12
