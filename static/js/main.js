@@ -268,11 +268,21 @@ const icons = {
 };
 
 let toastTimer;
-function toast(message) {
+function toast(message, type = 'success') {
+  const tip = modal.open ? $('#modalTip') : null;
+  if (tip) {
+    clearTimeout(toastTimer);
+    tip.textContent = message;
+    tip.className = `modal-tip ${type === 'error' ? 'error' : 'success'}`;
+    tip.hidden = false;
+    toastTimer = setTimeout(() => { tip.hidden = true; }, 3800);
+    return;
+  }
   clearTimeout(toastTimer);
   $('#toastText').textContent = message;
+  $('#toast').classList.toggle('error', type === 'error');
   $('#toast').classList.add('show');
-  toastTimer = setTimeout(() => $('#toast').classList.remove('show'), 3800);
+  toastTimer = setTimeout(() => { $('#toast').classList.remove('show'); $('#toast').classList.remove('error'); }, 3800);
 }
 
 const activeMedicines = () => state.cabinet.filter(med => med.active);
@@ -413,6 +423,11 @@ function openModal(title, content, eyebrow = '银安药伴', wide = false) {
   $('#modalTitle').textContent = title;
   $('#modalEyebrow').textContent = eyebrow;
   $('#modalBody').innerHTML = content;
+  const tipSlot = document.createElement('div');
+  tipSlot.id = 'modalTip';
+  tipSlot.className = 'modal-tip';
+  tipSlot.hidden = true;
+  $('#modalBody').prepend(tipSlot);
   if (!modal.open) modal.showModal();
   document.body.style.overflow = 'hidden';
 }
@@ -633,6 +648,11 @@ const modalViews = {
         <input id="famName" class="search-input" type="text" placeholder="例如：女儿、儿子">
         <label class="field-label">手机号</label>
         <input id="famPhone" class="search-input" type="tel" maxlength="11" placeholder="11 位手机号">
+        <label class="field-label">短信验证码</label>
+        <div class="code-row">
+          <input id="famCode" class="search-input" type="text" maxlength="6" inputmode="numeric" placeholder="6 位验证码">
+          <button class="code-btn" id="famSendCode" type="button">获取验证码</button>
+        </div>
         <label class="field-label">关系</label>
         <select id="famRelation" class="search-input"><option>子女</option><option>配偶</option><option>其他</option></select>
         <button class="modal-action" id="famSave">保存绑定</button>
@@ -1599,24 +1619,66 @@ window.addEventListener('beforeunload', stopSpeech);
 function bindFamilyEvents() {
   const save = $('#famSave');
   if (!save) return;
+  const sendCodeBtn = $('#famSendCode');
+  let codeTimer = null, countdown = 0;
+
+  const startCountdown = () => {
+    countdown = 60;
+    if (sendCodeBtn) sendCodeBtn.disabled = true;
+    codeTimer = setInterval(() => {
+      countdown -= 1;
+      if (sendCodeBtn) sendCodeBtn.textContent = `重新发送(${countdown}s)`;
+      if (countdown <= 0) {
+        clearInterval(codeTimer);
+        if (sendCodeBtn) { sendCodeBtn.disabled = false; sendCodeBtn.textContent = '获取验证码'; }
+      }
+    }, 1000);
+  };
+
+  if (sendCodeBtn) sendCodeBtn.addEventListener('click', async () => {
+    const phone = ($('#famPhone').value || '').trim();
+    if (!/^1\d{10}$/.test(phone)) { toast('请先填写正确的 11 位手机号', 'error'); return; }
+    sendCodeBtn.disabled = true;
+    try {
+      const res = await fetch('/api/family/send-code', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ phone })
+      });
+      const data = await res.json();
+      if (data.ok) {
+        toast(data.demoCode ? `演示验证码：${data.demoCode}（5 分钟内有效）` : data.message);
+        startCountdown();
+      } else {
+        toast(data.message || '验证码发送失败', 'error');
+        sendCodeBtn.disabled = false;
+      }
+    } catch (error) {
+      toast('网络异常，验证码发送失败', 'error');
+      sendCodeBtn.disabled = false;
+    }
+  });
+
   save.addEventListener('click', async () => {
     const name = ($('#famName').value || '').trim();
     const phone = ($('#famPhone').value || '').trim();
     const relation = $('#famRelation').value;
-    if (!name) { toast('请填写家人称呼或姓名'); return; }
-    if (!/^1\d{10}$/.test(phone)) { toast('请填写正确的 11 位手机号'); return; }
+    const code = ($('#famCode').value || '').trim();
+    if (!name) { toast('请填写家人称呼或姓名', 'error'); return; }
+    if (!/^1\d{10}$/.test(phone)) { toast('请填写正确的 11 位手机号', 'error'); return; }
+    if (!code) { toast('请先获取并填写短信验证码', 'error'); return; }
     save.disabled = true;
     try {
       const res = await fetch('/api/family', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name, phone, relation })
+        body: JSON.stringify({ name, phone, relation, code })
       });
       const data = await res.json();
-      toast(data.message || (data.ok ? '已保存' : '保存失败'));
-      if (data.ok) { $('#famName').value = ''; $('#famPhone').value = ''; refreshFamilyContacts(); }
+      toast(data.message || (data.ok ? '已保存' : '保存失败'), data.ok ? 'success' : 'error');
+      if (data.ok) { $('#famName').value = ''; $('#famPhone').value = ''; $('#famCode').value = ''; refreshFamilyContacts(); }
     } catch (error) {
-      toast('网络异常，保存失败');
+      toast('网络异常，保存失败', 'error');
     }
     save.disabled = false;
   });

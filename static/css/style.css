@@ -544,3 +544,12 @@ button:active { transform: scale(.98); }
 .chip { display: inline-flex; align-items: center; gap: 6px; padding: 8px 12px; border-radius: 999px; background: var(--green-soft); color: var(--green); font-size: calc(14px * var(--font-scale)); font-weight: 600; }
 .chip-x { border: 0; background: none; color: var(--green); cursor: pointer; font-size: calc(16px * var(--font-scale)); line-height: 1; padding: 0 2px; }
 .chip-x:hover { color: var(--amber); }
+.modal-tip { margin-bottom: 16px; padding: 12px 16px; border-radius: 12px; font-size: calc(14px * var(--font-scale)); font-weight: 600; line-height: 1.5; }
+.modal-tip.success { background: var(--green-soft); color: var(--green); }
+.modal-tip.error { background: #fdecea; color: #b3261e; }
+.modal-tip[hidden] { display: none; }
+.toast.error { background: #b3261e; }
+.code-row { display: flex; gap: 10px; align-items: center; }
+.code-row .search-input { flex: 1; }
+.code-btn { flex-shrink: 0; padding: 12px 16px; border: 1px solid var(--green); border-radius: 14px; background: var(--green-soft); color: var(--green); font-weight: 700; font-size: calc(14px * var(--font-scale)); cursor: pointer; white-space: nowrap; }
+.code-btn:disabled { opacity: .55; cursor: not-allowed; }
