@@ -553,3 +553,8 @@ button:active { transform: scale(.98); }
 .code-row .search-input { flex: 1; }
 .code-btn { flex-shrink: 0; padding: 12px 16px; border: 1px solid var(--green); border-radius: 14px; background: var(--green-soft); color: var(--green); font-weight: 700; font-size: calc(14px * var(--font-scale)); cursor: pointer; white-space: nowrap; }
 .code-btn:disabled { opacity: .55; cursor: not-allowed; }
+
+/* 家人绑定表单：纵向堆叠，避免标签与输入框横向挤排重叠 */
+.family-form { display: flex; flex-direction: column; gap: 10px; }
+.family-form .field-label { display: block; margin-top: 2px; }
+.family-form > .search-input, .family-form > .code-row { width: 100%; }
