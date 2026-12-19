@@ -1,4 +1,5 @@
 import os
+import re
 from flask import Flask, render_template, jsonify, request
 from flask_sqlalchemy import SQLAlchemy
 
@@ -60,6 +61,25 @@ class PendingSuggestion(db.Model):
     status = db.Column(db.String(20), default='pending')  # pending / approved / rejected
     created_at = db.Column(db.DateTime, default=db.func.now())
 
+
+# 7. 绑定的家人（子女）联系方式
+class FamilyContact(db.Model):
+    id = db.Column(db.Integer, primary_key=True)
+    name = db.Column(db.String(50), nullable=False)
+    phone = db.Column(db.String(20), nullable=False)
+    relation = db.Column(db.String(20))  # 子女 / 配偶 / 其他
+    created_at = db.Column(db.DateTime, default=db.func.now())
+
+
+# 8. 提醒 / 短信发送留痕
+class SmsLog(db.Model):
+    id = db.Column(db.Integer, primary_key=True)
+    phone = db.Column(db.String(20))
+    contact_name = db.Column(db.String(50))
+    content = db.Column(db.Text)
+    status = db.Column(db.String(20), default='mock')  # sent / mock / failed
+    detail = db.Column(db.Text)
+    created_at = db.Column(db.DateTime, default=db.func.now())
 
 DRUG_FOOD_SEED = [
     ('苯磺酸氨氯地平片', '西柚 / 葡萄柚', '西柚（葡萄柚）可能升高降压药血药浓度，应避免同服西柚汁。'),
@@ -217,6 +237,107 @@ def api_reject_suggestion(sid):
     db.session.commit()
     return jsonify({'ok': True, 'message': '已驳回'})
 
+
+# ---------- 家人绑定与漏服短信 ----------
+SMS_PROVIDER = os.environ.get('SMS_PROVIDER', 'aliyun')
+ALIYUN_SMS_AK_ID = os.environ.get('ALIYUN_SMS_ACCESS_KEY_ID', '')
+ALIYUN_SMS_AK_SECRET = os.environ.get('ALIYUN_SMS_ACCESS_KEY_SECRET', '')
+ALIYUN_SMS_SIGN = os.environ.get('ALIYUN_SMS_SIGN_NAME', '')
+ALIYUN_SMS_TEMPLATE = os.environ.get('ALIYUN_SMS_TEMPLATE_CODE', '')
+
+
+def _sms_configured():
+    return all([ALIYUN_SMS_AK_ID, ALIYUN_SMS_AK_SECRET, ALIYUN_SMS_SIGN, ALIYUN_SMS_TEMPLATE])
+
+
+def send_sms(phone, contact_name, content):
+    """发送提醒短信：凭证齐全且 SDK 可用时走阿里云短信，否则降级为本地留痕。"""
+    if not re.match(r'^1\d{10}$', phone or ''):
+        return {'ok': False, 'status': 'failed', 'message': '手机号格式不合法'}
+    if _sms_configured():
+        try:
+            from alibabacloud_dysmsapi20170525.client import Client
+            from alibabacloud_tea_openapi import models as open_api_models
+            cfg = open_api_models.Config(
+                access_key_id=ALIYUN_SMS_AK_ID,
+                access_key_secret=ALIYUN_SMS_AK_SECRET,
+                endpoint='dysmsapi.aliyuncs.com')
+            client = Client(cfg)
+            from alibabacloud_dysmsapi20170525 import models as sms_models
+            req = sms_models.SendSmsRequest(
+                phone_numbers=phone,
+                sign_name=ALIYUN_SMS_SIGN,
+                template_code=ALIYUN_SMS_TEMPLATE,
+                template_param='{"name": "%s", "drug": "%s"}' % (contact_name, content))
+            client.send_sms(req)
+            return {'ok': True, 'status': 'sent', 'message': '短信已发送'}
+        except Exception as e:
+            return {'ok': False, 'status': 'failed', 'message': '短信发送失败：%s' % e}
+    return {'ok': True, 'status': 'mock', 'message': '未配置真实短信凭证，已在本地留痕（演示模式）'}
+
+
+@app.route('/api/family', methods=['GET'])
+def api_family_list():
+    rows = FamilyContact.query.order_by(FamilyContact.id.asc()).all()
+    return jsonify([{'id': r.id, 'name': r.name, 'phone': r.phone, 'relation': r.relation or ''} for r in rows])
+
+
+@app.route('/api/family', methods=['POST'])
+def api_family_save():
+    data = request.get_json(silent=True) or {}
+    name = (data.get('name') or '').strip()
+    phone = (data.get('phone') or '').strip()
+    relation = (data.get('relation') or '').strip()
+    if not name:
+        return jsonify({'ok': False, 'message': '请填写家人称呼'}), 400
+    if not re.match(r'^1\d{10}$', phone):
+        return jsonify({'ok': False, 'message': '手机号格式不正确（11 位手机号）'}), 400
+    contact = FamilyContact.query.filter_by(phone=phone).first()
+    if contact:
+        contact.name, contact.relation = name, relation
+    else:
+        contact = FamilyContact(name=name, phone=phone, relation=relation)
+        db.session.add(contact)
+    db.session.commit()
+    return jsonify({'ok': True, 'message': '家人联系方式已保存', 'id': contact.id})
+
+
+@app.route('/api/family/<int:cid>', methods=['DELETE'])
+def api_family_delete(cid):
+    row = FamilyContact.query.get(cid)
+    if row:
+        db.session.delete(row)
+        db.session.commit()
+    return jsonify({'ok': True})
+
+
+@app.route('/api/family/logs')
+def api_family_logs():
+    rows = SmsLog.query.order_by(SmsLog.created_at.desc()).limit(50).all()
+    return jsonify([{'id': r.id, 'phone': r.phone, 'contact_name': r.contact_name,
+                     'content': r.content, 'status': r.status, 'detail': r.detail or '',
+                     'created_at': _fmt_time(r.created_at)} for r in rows])
+
+
+@app.route('/api/reminder/notify-missed', methods=['POST'])
+def api_notify_missed():
+    data = request.get_json(silent=True) or {}
+    drug_name = (data.get('drug') or '正在服用的药').strip()
+    med_time = (data.get('time') or '').strip()
+    contacts = FamilyContact.query.all()
+    if not contacts:
+        return jsonify({'ok': False, 'message': '尚未绑定家人，无法发送漏服提醒', 'sent': 0}), 200
+    when = med_time or '今天'
+    content = '家人提醒：老人原定 %s 服用「%s」尚未确认，请留意联系。' % (when, drug_name)
+    sent = 0
+    for c in contacts:
+        res = send_sms(c.phone, c.name, content)
+        db.session.add(SmsLog(phone=c.phone, contact_name=c.name, content=content,
+                              status=res['status'], detail=res.get('message', '')))
+        if res['ok']:
+            sent += 1
+    db.session.commit()
+    return jsonify({'ok': True, 'message': '已通知 %d 位家人' % sent, 'sent': sent})
 
 @app.route('/admin/suggestions')
 def admin_suggestions():

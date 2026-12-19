@@ -536,3 +536,6 @@ button:active { transform: scale(.98); }
 #dfSuggestForm, #ffSuggestForm { margin-top: 14px; display: flex; flex-direction: column; gap: 10px; }
 .field-label { font-size: calc(13px * var(--font-scale)); color: var(--muted); margin-top: 4px; }
 .risk-line.unknown { color: var(--amber); }
+.unknown-box { margin-top: 16px; padding: 15px 17px; border: 1px dashed var(--amber); border-radius: 16px; background: var(--amber-soft); }
+.unknown-box .modal-section-title { margin-top: 0; }
+.unknown-box p { margin-top: 6px; }

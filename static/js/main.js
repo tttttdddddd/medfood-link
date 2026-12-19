@@ -80,10 +80,10 @@ const medicineKnowledge = [
 ];
 
 const PROFILES = {
-  child: { label: '儿童', hint: '儿童用量必须遵医嘱，不可按成人剂量。' },
   adult: { label: '成人', hint: '按药品说明书或医嘱服用。' },
   elder: { label: '老年人', hint: '老年人肝肾功能偏弱，注意观察不适，起身慢一点。' }
 };
+if (!PROFILES[state.profile]) state.profile = 'adult';
 
 const fallbackDrugFoods = [
   { drug: '苯磺酸氨氯地平片', food: '西柚 / 葡萄柚', risk: '西柚（葡萄柚）可能升高降压药血药浓度，应避免同服西柚汁。' },
@@ -120,6 +120,45 @@ let dbFoodOptions = [];
 const currentDrugFoods = () => dbDrugFoods.length ? dbDrugFoods : fallbackDrugFoods;
 const currentFoodFoods = () => dbFoodFoods.length ? dbFoodFoods : fallbackFoodFoods;
 const currentFoodOptions = () => dbFoodOptions.length ? dbFoodOptions : foodOptions;
+function computeDrugFood() {
+  const meds = activeMedicines();
+  const selectedFoods = state.drugFoodFoods || [];
+  const allOptions = currentFoodOptions();
+  const customSelected = selectedFoods.filter(f => !allOptions.includes(f));
+  const risks = [];
+  meds.forEach(med => {
+    const matched = currentDrugFoods().filter(r => med.name.includes(r.drug) || r.drug.includes(med.name));
+    matched.forEach(r => {
+      if (selectedFoods.some(x => x === r.food || x.includes(r.food) || r.food.includes(x))) risks.push({ med: med.name, food: r.food, risk: r.risk });
+    });
+  });
+  const knownFoods = new Set(currentDrugFoods().map(r => r.food));
+  const unknownFoods = [...new Set(selectedFoods.filter(f => !knownFoods.has(f)))];
+  const gridFoods = [...new Set([...allOptions, ...customSelected])];
+  return { meds, selectedFoods, allOptions, customSelected, risks, unknownFoods, gridFoods,
+    defaultDrug: meds[0] ? meds[0].name : '',
+    defaultFood: unknownFoods[0] || selectedFoods[selectedFoods.length - 1] || '' };
+}
+
+function computeFoodFood() {
+  const selected = state.foodFoods || [];
+  const allOptions = currentFoodOptions();
+  const customSelected = selected.filter(f => !allOptions.includes(f));
+  const risks = [];
+  for (let i = 0; i < selected.length; i++) {
+    for (let j = i + 1; j < selected.length; j++) {
+      const a = selected[i], b = selected[j];
+      const rule = currentFoodFoods().find(r => (r.food1 === a && r.food2 === b) || (r.food1 === b && r.food2 === a));
+      if (rule) risks.push({ a, b, risk: rule.risk });
+    }
+  }
+  const knownNames = new Set();
+  currentFoodFoods().forEach(r => { knownNames.add(r.food1); knownNames.add(r.food2); });
+  const unknownFoods = [...new Set(selected.filter(f => !knownNames.has(f)))];
+  const gridFoods = [...new Set([...allOptions, ...customSelected])];
+  return { selected, allOptions, customSelected, risks, unknownFoods, gridFoods,
+    defaultA: selected[0] || '', defaultB: selected[1] || unknownFoods[0] || '' };
+}
 
 async function loadKnowledge() {
   try {
@@ -514,22 +553,34 @@ const modalViews = {
       modalViews.records();
     }));
   },
-  family() {
+  async family() {
     const active = activeMedicines();
     const takenCount = active.filter(med => takenRecord(med.id)).length;
-    openModal('家人查看', `
+    openModal('家人提醒', `
       <div class="family-summary">
         <div class="family-stat"><small>今日状态</small><strong>${active.length ? `${takenCount} / ${active.length} 已服` : '无在用药物'}</strong></div>
         <div class="family-stat"><small>正在使用的药</small><strong>${active.length} 种</strong></div>
       </div>
       <h3 class="modal-section-title">我的用药清单</h3>
       ${active.length ? active.map(med => `<div class="med-option selected"><span class="med-option-icon">${escapeHtml(med.name.slice(0, 1))}</span><span><strong>${escapeHtml(med.name)}</strong><small>${escapeHtml(med.frequency)} · ${escapeHtml(med.doseAmount)} · ${escapeHtml(med.time)}</small></span><span class="med-check">${takenRecord(med.id) ? '✓' : '·'}</span></div>`).join('') : '<div class="cabinet-empty">暂无正在使用的药物</div>'}
-      <h3 class="modal-section-title">最近动态</h3>
-      <div class="record-day">${active.length ? active.map(med => `<div class="record-item ${takenRecord(med.id) ? '' : 'pending'}"><div class="record-item-head"><strong>${escapeHtml(med.name)}</strong><span>${takenRecord(med.id) ? '已服药' : '尚未服药'}</span></div><p>${takenRecord(med.id) ? `已确认服药，时间 ${takenRecord(med.id).time}` : '如超过提醒时间未确认，将发送漏服提醒（演示）'}</p></div>`).join('') : '<div class="cabinet-empty">暂无动态</div>'}</div>
-      <div class="privacy-note" style="margin-top:22px">${icons.shield}<span>仅共享用药清单和服药状态，不读取位置、照片或其他隐私信息。当前为绑定关系演示，不会真实发送消息。</span></div>
-      <button class="modal-action" id="familyPreviewButton">模拟家人收到提醒</button>
+      <h3 class="modal-section-title">绑定的家人</h3>
+      <div id="familyList"><div class="cabinet-empty">加载中…</div></div>
+      <div class="suggest-box">
+        <label class="field-label">家人称呼 / 姓名</label>
+        <input id="famName" class="search-input" type="text" placeholder="例如：女儿、儿子">
+        <label class="field-label">手机号</label>
+        <input id="famPhone" class="search-input" type="tel" maxlength="11" placeholder="11 位手机号">
+        <label class="field-label">关系</label>
+        <select id="famRelation" class="search-input"><option>子女</option><option>配偶</option><option>其他</option></select>
+        <button class="modal-action" id="famSave">保存绑定</button>
+      </div>
+      <h3 class="modal-section-title">提醒发送记录</h3>
+      <div id="familyLogs"><div class="cabinet-empty">加载中…</div></div>
+      <div class="privacy-note" style="margin-top:16px">${icons.shield}<span>仅共享用药清单和服药状态，不读取位置、照片等隐私信息；老人到点未确认服药时，才会向已绑定家人发送漏服提醒。</span></div>
     `, '家人端预览');
-    $('#familyPreviewButton').addEventListener('click', () => toast('演示提醒：有药物尚未确认服用'));
+    bindFamilyEvents();
+    refreshFamilyContacts();
+    refreshFamilyLogs();
   },
   interaction() {
     const ownMeds = activeMedicines().map(med => ({ id: med.id, name: med.name, spec: `${med.spec || '规格未填写'} · 我的药`, mark: med.name.slice(0, 1) }));
@@ -578,59 +629,27 @@ const modalViews = {
     }));
   },
   drugFood() {
-    const meds = activeMedicines();
-    const selectedFoods = state.drugFoodFoods || [];
-    const allOptions = currentFoodOptions();
-    const customSelected = selectedFoods.filter(f => !allOptions.includes(f));
-    const risks = [];
-    meds.forEach(med => {
-      const matched = currentDrugFoods().filter(r => med.name.includes(r.drug) || r.drug.includes(med.name));
-      matched.forEach(r => {
-        if (selectedFoods.some(x => x === r.food || x.includes(r.food) || r.food.includes(x))) risks.push({ med: med.name, food: r.food, risk: r.risk });
-      });
-    });
-    const knownFoods = new Set(currentDrugFoods().map(r => r.food));
-    const unknownFoods = [...new Set(selectedFoods.filter(f => !knownFoods.has(f)))];
-    const gridFoods = [...new Set([...allOptions, ...customSelected])];
-    const defaultDrug = meds[0] ? meds[0].name : '';
-    const defaultFood = unknownFoods[0] || selectedFoods[selectedFoods.length - 1] || '';
+    const c = computeDrugFood();
     openModal('药食冲突', `
       <p>勾选您正在吃的药和今天打算吃的食物，帮您看看有没有需要避开的搭配；也可以直接输入名称搜索或添加。</p>
       <h3 class="modal-section-title">我的药物</h3>
-      ${meds.length ? meds.map(med => `<div class="med-option selected"><span class="med-option-icon">${escapeHtml(med.name.slice(0, 1))}</span><span><strong>${escapeHtml(med.name)}</strong><small>${escapeHtml(med.frequency)}</small></span></div>`).join('') : '<div class="cabinet-empty">药箱暂无在用药物</div>'}
-      <h3 class="modal-section-title">今天接触的食物 / 饮品</h3>
+      ${c.meds.length ? c.meds.map(med => `<div class="med-option selected"><span class="med-option-icon">${escapeHtml(med.name.slice(0, 1))}</span><span><strong>${escapeHtml(med.name)}</strong><small>${escapeHtml(med.frequency)}</small></span></div>`).join('') : '<div class="cabinet-empty">药箱暂无在用药物</div>'}
+      <h3 class="modal-section-title">今天接触的食物 / 饮品（已选 ${c.selectedFoods.length} 项）</h3>
       <div class="search-row">
         <input id="dfSearch" class="search-input" type="search" placeholder="搜索食物 / 饮品，或输入新名称">
         <button class="search-add" id="dfAdd" type="button">添加</button>
       </div>
       <div class="option-grid" id="dfGrid">
-        ${gridFoods.map(f => {
-          const sel = selectedFoods.includes(f);
-          const isCustom = !allOptions.includes(f);
+        ${c.gridFoods.map(f => {
+          const sel = c.selectedFoods.includes(f);
+          const isCustom = !c.allOptions.includes(f);
           return `<button class="med-option ${sel ? 'selected' : ''} ${isCustom ? 'custom' : ''}" data-dfood="${escapeHtml(f)}" aria-pressed="${sel}"><span class="med-option-icon">食</span><span><strong>${escapeHtml(f)}</strong>${isCustom ? '<small class="custom-tag">自定义</small>' : ''}</span><span class="med-check">${sel ? '✓' : '+'}</span></button>`;
         }).join('')}
       </div>
-      <div class="risk-result ${risks.length ? 'warn' : 'safe'}">
-        <strong>${risks.length ? '!' : '✓'} ${risks.length ? `发现 ${risks.length} 项药食搭配需要留意` : '所选组合暂未发现典型药食冲突'}</strong>
-        ${risks.map(r => `<p class="risk-line"><b>${escapeHtml(r.med)}</b> 不宜搭配 <b>${escapeHtml(r.food)}</b>：${escapeHtml(r.risk)}</p>`).join('')}
-        ${unknownFoods.length ? `<p class="risk-line unknown">${unknownFoods.map(escapeHtml).join('、')} 暂未收录，可在下方提交给管理员补充。</p>` : ''}
-      </div>
-      <div class="suggest-box">
-        <button class="link-btn" id="dfSuggestToggle" type="button">搭配未收录？提交补充建议给管理员</button>
-        <div id="dfSuggestForm" hidden>
-          <label class="field-label">药品名称</label>
-          <input id="dfItemA" class="search-input" type="text" value="${escapeHtml(defaultDrug)}" placeholder="药品名称">
-          <label class="field-label">搭配食物 / 饮品</label>
-          <input id="dfItemB" class="search-input" type="text" value="${escapeHtml(defaultFood)}" placeholder="食物 / 饮品">
-          <label class="field-label">补充说明（选填）</label>
-          <textarea id="dfNote" class="search-input" rows="2" placeholder="例如：听说这种药不能和某食物一起吃，想请管理员核实"></textarea>
-          <button class="modal-action" id="dfSubmit" type="button">提交审核</button>
-        </div>
-      </div>
-      <p class="help-copy">示例规则仅作科普参考，具体忌口请以医生、药师或药品说明书为准。</p>
-      <button class="modal-action" id="doneDrugFood">检查完成</button>
+      <p class="help-copy">选好后点“查看冲突结果”，结果会单独弹出。</p>
+      <button class="modal-action" id="dfCheck" type="button">查看冲突结果</button>
+      <button class="modal-action secondary" id="doneDrugFood" type="button">检查完成</button>
     `, '安全搭配');
-    // 搜索过滤
     const dfSearch = $('#dfSearch');
     if (dfSearch) dfSearch.addEventListener('input', () => {
       const q = dfSearch.value.trim();
@@ -638,7 +657,6 @@ const modalViews = {
         btn.style.display = btn.dataset.dfood.includes(q) ? '' : 'none';
       });
     });
-    // 添加自定义食物 / 饮品
     const dfAdd = $('#dfAdd');
     if (dfAdd) dfAdd.addEventListener('click', () => {
       const val = (dfSearch ? dfSearch.value : '').trim();
@@ -649,7 +667,6 @@ const modalViews = {
       modalViews.drugFood();
       const ni = $('#dfSearch'); if (ni) ni.focus();
     });
-    // 勾选 / 取消
     $$('[data-dfood]', $('#modalBody')).forEach(button => button.addEventListener('click', () => {
       const f = button.dataset.dfood;
       state.drugFoodFoods = state.drugFoodFoods || [];
@@ -657,7 +674,33 @@ const modalViews = {
       storage.set('drugFoodFoods', state.drugFoodFoods);
       modalViews.drugFood();
     }));
-    // 建议表单
+    $('#dfCheck').addEventListener('click', () => modalViews.drugFoodResult());
+    $('#doneDrugFood').addEventListener('click', closeModal);
+  },
+  drugFoodResult() {
+    const c = computeDrugFood();
+    openModal('药食冲突结果', `
+      <div class="risk-result ${c.risks.length ? 'warn' : 'safe'}">
+        <strong>${c.risks.length ? `! 发现 ${c.risks.length} 项药食搭配需要留意` : '✓ 已比对的食物未发现典型药食冲突'}</strong>
+        ${c.risks.map(r => `<p class="risk-line"><b>${escapeHtml(r.med)}</b> 不宜搭配 <b>${escapeHtml(r.food)}</b>：${escapeHtml(r.risk)}</p>`).join('')}
+      </div>
+      ${c.unknownFoods.length ? `<div class="unknown-box"><h3 class="modal-section-title">暂未收录的食物</h3><p class="risk-line unknown">${c.unknownFoods.map(escapeHtml).join('、')} 不在当前搭配库内，无法完成比对，可在下方提交给管理员补充。</p></div>` : ''}
+      <div class="suggest-box">
+        <button class="link-btn" id="dfSuggestToggle" type="button">搭配未收录？提交补充建议给管理员</button>
+        <div id="dfSuggestForm" hidden>
+          <label class="field-label">药品名称</label>
+          <input id="dfItemA" class="search-input" type="text" value="${escapeHtml(c.defaultDrug)}" placeholder="药品名称">
+          <label class="field-label">搭配食物 / 饮品</label>
+          <input id="dfItemB" class="search-input" type="text" value="${escapeHtml(c.defaultFood)}" placeholder="食物 / 饮品">
+          <label class="field-label">补充说明（选填）</label>
+          <textarea id="dfNote" class="search-input" rows="2" placeholder="例如：听说这种药不能和某食物一起吃，想请管理员核实"></textarea>
+          <button class="modal-action" id="dfSubmit" type="button">提交审核</button>
+        </div>
+      </div>
+      <p class="help-copy">示例规则仅作科普参考，具体忌口请以医生、药师或药品说明书为准。</p>
+      <button class="modal-action secondary" id="dfBack" type="button">返回重新选择</button>
+      <button class="modal-action" id="doneDrugFoodResult" type="button">完成</button>
+    `, '结果');
     const dfToggle = $('#dfSuggestToggle'), dfForm = $('#dfSuggestForm');
     if (dfToggle && dfForm) dfToggle.addEventListener('click', () => { dfForm.hidden = !dfForm.hidden; });
     const dfSubmit = $('#dfSubmit');
@@ -671,61 +714,29 @@ const modalViews = {
       dfSubmit.disabled = false;
       if (ok && dfForm) dfForm.hidden = true;
     });
-    $('#doneDrugFood').addEventListener('click', closeModal);
+    $('#dfBack').addEventListener('click', () => modalViews.drugFood());
+    $('#doneDrugFoodResult').addEventListener('click', closeModal);
   },
   foodFood() {
-    const selected = state.foodFoods || [];
-    const allOptions = currentFoodOptions();
-    const customSelected = selected.filter(f => !allOptions.includes(f));
-    const risks = [];
-    for (let i = 0; i < selected.length; i++) {
-      for (let j = i + 1; j < selected.length; j++) {
-        const a = selected[i], b = selected[j];
-        const rule = currentFoodFoods().find(r => (r.food1 === a && r.food2 === b) || (r.food1 === b && r.food2 === a));
-        if (rule) risks.push({ a, b, risk: rule.risk });
-      }
-    }
-    const knownNames = new Set();
-    currentFoodFoods().forEach(r => { knownNames.add(r.food1); knownNames.add(r.food2); });
-    const unknownFoods = [...new Set(selected.filter(f => !knownNames.has(f)))];
-    const gridFoods = [...new Set([...allOptions, ...customSelected])];
-    const defaultA = selected[0] || '';
-    const defaultB = selected[1] || unknownFoods[0] || '';
+    const c = computeFoodFood();
     openModal('食食相克', `
       <p>勾选今天吃的两种或以上食物，对照传统说法看看有没有搭配禁忌；也可以直接输入名称搜索或添加。</p>
-      <h3 class="modal-section-title">今天吃的食物</h3>
+      <h3 class="modal-section-title">今天吃的食物（已选 ${c.selected.length} 项）</h3>
       <div class="search-row">
         <input id="ffSearch" class="search-input" type="search" placeholder="搜索食物，或输入新名称">
         <button class="search-add" id="ffAdd" type="button">添加</button>
       </div>
       <div class="option-grid" id="ffGrid">
-        ${gridFoods.map(f => {
-          const sel = selected.includes(f);
-          const isCustom = !allOptions.includes(f);
+        ${c.gridFoods.map(f => {
+          const sel = c.selected.includes(f);
+          const isCustom = !c.allOptions.includes(f);
           return `<button class="med-option ${sel ? 'selected' : ''} ${isCustom ? 'custom' : ''}" data-ffood="${escapeHtml(f)}" aria-pressed="${sel}"><span class="med-option-icon">食</span><span><strong>${escapeHtml(f)}</strong>${isCustom ? '<small class="custom-tag">自定义</small>' : ''}</span><span class="med-check">${sel ? '✓' : '+'}</span></button>`;
         }).join('')}
       </div>
-      <div class="risk-result ${risks.length ? 'warn' : 'safe'}">
-        <strong>${risks.length ? '!' : '✓'} ${risks.length ? `发现 ${risks.length} 组传统搭配提醒` : '所选食物暂未查到传统相克说法'}</strong>
-        ${risks.map(r => `<p class="risk-line"><b>${escapeHtml(r.a)}</b> × <b>${escapeHtml(r.b)}</b>：${escapeHtml(r.risk)}</p>`).join('')}
-        ${unknownFoods.length ? `<p class="risk-line unknown">${unknownFoods.map(escapeHtml).join('、')} 暂未收录，可在下方提交给管理员补充。</p>` : ''}
-      </div>
-      <div class="suggest-box">
-        <button class="link-btn" id="ffSuggestToggle" type="button">搭配未收录？提交补充建议给管理员</button>
-        <div id="ffSuggestForm" hidden>
-          <label class="field-label">食物 1</label>
-          <input id="ffItemA" class="search-input" type="text" value="${escapeHtml(defaultA)}" placeholder="食物名称">
-          <label class="field-label">食物 2</label>
-          <input id="ffItemB" class="search-input" type="text" value="${escapeHtml(defaultB)}" placeholder="食物名称">
-          <label class="field-label">补充说明（选填）</label>
-          <textarea id="ffNote" class="search-input" rows="2" placeholder="例如：听说这两种食物不宜一起吃，想请管理员核实"></textarea>
-          <button class="modal-action" id="ffSubmit" type="button">提交审核</button>
-        </div>
-      </div>
-      <p class="help-copy">食物相克多为传统民间说法，个体差异较大，不能替代医学判断；如有不适请及时就医。</p>
-      <button class="modal-action" id="doneFoodFood">检查完成</button>
+      <p class="help-copy">选好后点“查看相克结果”，结果会单独弹出。</p>
+      <button class="modal-action" id="ffCheck" type="button">查看相克结果</button>
+      <button class="modal-action secondary" id="doneFoodFood" type="button">检查完成</button>
     `, '食物搭配');
-    // 搜索过滤
     const ffSearch = $('#ffSearch');
     if (ffSearch) ffSearch.addEventListener('input', () => {
       const q = ffSearch.value.trim();
@@ -733,7 +744,6 @@ const modalViews = {
         btn.style.display = btn.dataset.ffood.includes(q) ? '' : 'none';
       });
     });
-    // 添加自定义食物
     const ffAdd = $('#ffAdd');
     if (ffAdd) ffAdd.addEventListener('click', () => {
       const val = (ffSearch ? ffSearch.value : '').trim();
@@ -744,7 +754,6 @@ const modalViews = {
       modalViews.foodFood();
       const ni = $('#ffSearch'); if (ni) ni.focus();
     });
-    // 勾选 / 取消
     $$('[data-ffood]', $('#modalBody')).forEach(button => button.addEventListener('click', () => {
       const f = button.dataset.ffood;
       state.foodFoods = state.foodFoods || [];
@@ -752,7 +761,33 @@ const modalViews = {
       storage.set('foodFoods', state.foodFoods);
       modalViews.foodFood();
     }));
-    // 建议表单
+    $('#ffCheck').addEventListener('click', () => modalViews.foodFoodResult());
+    $('#doneFoodFood').addEventListener('click', closeModal);
+  },
+  foodFoodResult() {
+    const c = computeFoodFood();
+    openModal('食食相克结果', `
+      <div class="risk-result ${c.risks.length ? 'warn' : 'safe'}">
+        <strong>${c.risks.length ? `! 发现 ${c.risks.length} 组传统搭配提醒` : '✓ 已比对的食物未查到传统相克说法'}</strong>
+        ${c.risks.map(r => `<p class="risk-line"><b>${escapeHtml(r.a)}</b> × <b>${escapeHtml(r.b)}</b>：${escapeHtml(r.risk)}</p>`).join('')}
+      </div>
+      ${c.unknownFoods.length ? `<div class="unknown-box"><h3 class="modal-section-title">暂未收录的食物</h3><p class="risk-line unknown">${c.unknownFoods.map(escapeHtml).join('、')} 不在当前搭配库内，无法完成比对，可在下方提交给管理员补充。</p></div>` : ''}
+      <div class="suggest-box">
+        <button class="link-btn" id="ffSuggestToggle" type="button">搭配未收录？提交补充建议给管理员</button>
+        <div id="ffSuggestForm" hidden>
+          <label class="field-label">食物 1</label>
+          <input id="ffItemA" class="search-input" type="text" value="${escapeHtml(c.defaultA)}" placeholder="食物名称">
+          <label class="field-label">食物 2</label>
+          <input id="ffItemB" class="search-input" type="text" value="${escapeHtml(c.defaultB)}" placeholder="食物名称">
+          <label class="field-label">补充说明（选填）</label>
+          <textarea id="ffNote" class="search-input" rows="2" placeholder="例如：听说这两种食物不宜一起吃，想请管理员核实"></textarea>
+          <button class="modal-action" id="ffSubmit" type="button">提交审核</button>
+        </div>
+      </div>
+      <p class="help-copy">食物相克多为传统民间说法，个体差异较大，不能替代医学判断；如有不适请及时就医。</p>
+      <button class="modal-action secondary" id="ffBack" type="button">返回重新选择</button>
+      <button class="modal-action" id="doneFoodFoodResult" type="button">完成</button>
+    `, '结果');
     const ffToggle = $('#ffSuggestToggle'), ffForm = $('#ffSuggestForm');
     if (ffToggle && ffForm) ffToggle.addEventListener('click', () => { ffForm.hidden = !ffForm.hidden; });
     const ffSubmit = $('#ffSubmit');
@@ -766,36 +801,56 @@ const modalViews = {
       ffSubmit.disabled = false;
       if (ok && ffForm) ffForm.hidden = true;
     });
-    $('#doneFoodFood').addEventListener('click', closeModal);
+    $('#ffBack').addEventListener('click', () => modalViews.foodFood());
+    $('#doneFoodFoodResult').addEventListener('click', closeModal);
   },
   ask() {
     const med = currentMedicine();
     if (!med) { toast('请先添加一味药'); return; }
-    openModal('语音问一问', `
-      <div class="voice-input-area"><button class="mic-button" id="micButton" aria-label="开始语音提问">${icons.mic}</button><span><strong id="micTitle">点麦克风，直接问</strong><small id="micHint">也可以点下面的常见问题</small></span></div>
-      <button class="question-button" data-question="timing"><span>这个药饭前还是饭后吃？</span><span>→</span></button>
-      <button class="question-button" data-question="combine"><span>能和我的其他药一起吃吗？</span><span>→</span></button>
-      <button class="question-button" data-question="missed"><span>忘了吃该怎么办？</span><span>→</span></button>
-      <button class="question-button" data-question="sideeffect"><span>吃药后不舒服怎么办？</span><span>→</span></button>
-      <div id="answerContainer"></div>
-      <p class="help-copy">语音为浏览器能力演示；回答仅作科普参考，紧急或严重不适请及时就医。</p>
-    `, '不懂就问');
     const answers = {
       timing: ['这个药饭前还是饭后吃？', `${med.name}。${med.timing || '服用时间请按医生或药师交代。'}`],
+      usage: ['这个药怎么吃、一次多少？', `${med.name}：${med.usage || med.doseAmount || '用法用量请按说明书或医嘱。'}`],
+      frequency: ['一天吃几次？', `${med.name}的服用频次：${med.frequency || '请按医生或药师交代。'}`],
       combine: ['能和我的其他药一起吃吗？', '请不要自行叠加或停用药物。您可以打开“用药冲突自查”，把正在吃的药都选上；最终请让医生或药师核对。'],
       missed: ['忘了吃该怎么办？', med.missed || '忘服时不要自行加倍，请咨询医生或药师。'],
       sideeffect: ['吃药后不舒服怎么办？', `${med.caution || '请按说明书核对注意事项。'} 如果不适严重或持续，请及时就医。`]
     };
-    const showAnswer = key => {
-      const [question, answer] = answers[key];
+    openModal('语音问一问', `
+      <div class="voice-input-area"><button class="mic-button" id="micButton" aria-label="开始语音提问">${icons.mic}</button><span><strong id="micTitle">点麦克风，直接问</strong><small id="micHint">也可以打字提问，或点下面的常见问题</small></span></div>
+      <div class="search-row">
+        <input id="askText" class="search-input" type="text" placeholder="例如：这个药饭前还是饭后吃？">
+        <button class="search-add" id="askSend" type="button">提问</button>
+      </div>
+      <button class="question-button" data-question="timing"><span>这个药饭前还是饭后吃？</span><span>→</span></button>
+      <button class="question-button" data-question="usage"><span>怎么吃、一次吃多少？</span><span>→</span></button>
+      <button class="question-button" data-question="frequency"><span>一天吃几次？</span><span>→</span></button>
+      <button class="question-button" data-question="combine"><span>能和我的其他药一起吃吗？</span><span>→</span></button>
+      <button class="question-button" data-question="missed"><span>忘了吃该怎么办？</span><span>→</span></button>
+      <button class="question-button" data-question="sideeffect"><span>吃药后不舒服怎么办？</span><span>→</span></button>
+      <div id="answerContainer"></div>
+      <p class="help-copy">回答基于当前药品说明书本地信息，不联网；仅作科普参考，紧急或严重不适请及时就医。</p>
+    `, '不懂就问');
+    const showAnswer = (question, answer) => {
       $('#answerContainer').innerHTML = `<div class="answer-box"><strong>${escapeHtml(question)}</strong><p>${escapeHtml(answer)}</p><button class="answer-speak" id="speakAnswer">${icons.speaker}听答案</button></div>`;
       $('#speakAnswer').addEventListener('click', () => speak(answer));
       speak(answer);
     };
-    $$('[data-question]', $('#modalBody')).forEach(button => button.addEventListener('click', () => showAnswer(button.dataset.question)));
+    const askText = $('#askText');
+    const askByText = () => {
+      const text = (askText.value || '').trim();
+      if (!text) { toast('请先输入问题'); return; }
+      const r = answerByKeyword(text, med);
+      showAnswer(`您问：${text}`, r.answer);
+    };
+    $('#askSend').addEventListener('click', askByText);
+    askText.addEventListener('keydown', event => { if (event.key === 'Enter') askByText(); });
+    $$('[data-question]', $('#modalBody')).forEach(button => button.addEventListener('click', () => {
+      const [question, answer] = answers[button.dataset.question];
+      showAnswer(question, answer);
+    }));
     const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
     if (!SpeechRecognition) {
-      $('#micHint').textContent = '当前浏览器不支持语音输入，请点下方问题';
+      $('#micHint').textContent = '当前浏览器不支持语音输入，请打字或点下方问题';
       $('#micButton').addEventListener('click', () => toast('当前浏览器不支持语音输入，请选择常见问题'));
       return;
     }
@@ -818,13 +873,13 @@ const modalViews = {
       state.listening = false;
       $('#micButton').classList.remove('listening');
       $('#micTitle').textContent = '点麦克风，直接问';
-      $('#micHint').textContent = '也可以点下面的常见问题';
+      $('#micHint').textContent = '也可以打字提问，或点下面的常见问题';
     };
     recognition.onerror = () => toast('没有听清，请靠近麦克风再说一次');
     recognition.onresult = event => {
       const transcript = event.results[0][0].transcript;
-      $('#answerContainer').innerHTML = `<div class="answer-box"><strong>您问：${escapeHtml(transcript)}</strong><p>这是演示原型，还无法真正理解任意问题。您可以先点选下方常见问题体验语音回答。</p></div>`;
-      speak('这是演示原型。您可以点选下方的常见问题，我来语音回答。');
+      const r = answerByKeyword(transcript, med);
+      showAnswer(`您问：${transcript}`, r.answer);
     };
     $('#micButton').addEventListener('click', () => {
       if (state.listening) recognition.stop();
@@ -832,11 +887,19 @@ const modalViews = {
     });
   },
   reminder() {
+    const isElder = state.profile === 'elder';
+    const intro = isElder
+      ? '到时间后，银安药伴会在本机语音提醒您；若到点未确认服用，会同时向已绑定的家人发送漏服提醒。'
+      : '到时间后，银安药伴会在这台设备上语音提醒您。';
+    const note = isElder
+      ? '本机提醒需要页面保持打开；漏服家人提醒在到点未确认时由后台触发，家人联系方式在“我的家人”中绑定。'
+      : '这是本机提醒：只有页面保持打开时才会检查时间，不会向家人发送消息。';
     openModal('服药提醒', `
-      <p>到时间后，银安药伴会在这台设备上语音提醒您。</p>
+      <p>${intro}</p>
       <div class="time-field"><label for="reminderTime">每天提醒时间</label><input id="reminderTime" type="time" value="${state.reminder.time}"></div>
       <button class="med-option selected" id="modalReminderToggle" aria-pressed="${state.reminder.enabled}" style="margin-top:15px"><span class="med-option-icon">铃</span><span><strong>到点语音提醒</strong><small>${state.reminder.enabled ? '当前已开启' : '当前已关闭'}</small></span><span class="switch-track"><span></span></span></button>
-      <div class="privacy-note" style="margin-top:16px">${icons.shield}<span>这是本机演示提醒：只有页面保持打开时才会检查时间，不会向家人真实发送消息。</span></div>
+      ${isElder ? `<div class="privacy-note" style="margin-top:16px">${icons.shield}<span>老人到点未确认服药时，会向已绑定家人推送漏服提醒。</span></div>` : ''}
+      <div class="privacy-note" style="margin-top:16px">${icons.shield}<span>${note}</span></div>
       <button class="modal-action" id="saveReminder">保存设置</button>
     `, '不要忘记');
     $('#modalReminderToggle').addEventListener('click', event => {
@@ -1488,9 +1551,26 @@ function checkReminder() {
   const due = activeMedicines().filter(med => !takenRecord(med.id) && (med.time === time || state.reminder.time === time));
   if (due.length && !storage.get(key, false)) {
     storage.set(key, true);
-    toast(`该吃药了：${due.map(med => `${med.name} ${med.doseAmount}`).join('、')}`);
+    const names = due.map(med => `${med.name} ${med.doseAmount}`).join('、');
+    toast(`该吃药了：${names}`);
     speak(`该吃药了。${due.map(med => `${med.name}，${med.doseAmount}`).join('。')}`);
     if ('Notification' in window && Notification.permission === 'granted') new Notification('银安药伴提醒', { body: '有药物到服用时间了' });
+    // 老人到点未确认服用，通知已绑定家人；成人仅做本机提醒
+    if (state.profile === 'elder') notifyMissedFamily(due, time);
+  }
+}
+
+async function notifyMissedFamily(due, medTime) {
+  try {
+    const res = await fetch('/api/reminder/notify-missed', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ drug: due.map(m => m.name).join('、'), time: medTime })
+    });
+    const data = await res.json();
+    if (data.ok && data.sent > 0) toast(data.message || '已向家人发送漏服提醒');
+  } catch (error) {
+    // 网络异常不影响本机提醒
   }
 }
 
@@ -1501,3 +1581,92 @@ checkReminder();
 loadKnowledge().then(() => renderAll());
 setInterval(checkReminder, 15000);
 window.addEventListener('beforeunload', stopSpeech);
+function bindFamilyEvents() {
+  const save = $('#famSave');
+  if (!save) return;
+  save.addEventListener('click', async () => {
+    const name = ($('#famName').value || '').trim();
+    const phone = ($('#famPhone').value || '').trim();
+    const relation = $('#famRelation').value;
+    if (!name) { toast('请填写家人称呼或姓名'); return; }
+    if (!/^1\d{10}$/.test(phone)) { toast('请填写正确的 11 位手机号'); return; }
+    save.disabled = true;
+    try {
+      const res = await fetch('/api/family', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name, phone, relation })
+      });
+      const data = await res.json();
+      toast(data.message || (data.ok ? '已保存' : '保存失败'));
+      if (data.ok) { $('#famName').value = ''; $('#famPhone').value = ''; refreshFamilyContacts(); }
+    } catch (error) {
+      toast('网络异常，保存失败');
+    }
+    save.disabled = false;
+  });
+}
+
+async function refreshFamilyContacts() {
+  const list = $('#familyList');
+  if (!list) return;
+  try {
+    const contacts = await fetch('/api/family').then(r => r.json());
+    if (!contacts.length) { list.innerHTML = '<div class="cabinet-empty">还没有绑定家人，在下方添加。</div>'; return; }
+    list.innerHTML = contacts.map(c => `
+      <div class="med-option selected">
+        <span class="med-option-icon">${escapeHtml((c.name || '').slice(0, 1))}</span>
+        <span><strong>${escapeHtml(c.name)}</strong><small>${escapeHtml(c.relation || '')} · ${escapeHtml(c.phone)}</small></span>
+        <span class="med-check"><button class="link-btn" data-fam-del="${c.id}">解绑</button></span>
+      </div>`).join('');
+    $$('[data-fam-del]', list).forEach(btn => btn.addEventListener('click', () => deleteFamilyContact(btn.dataset.famDel)));
+  } catch (error) {
+    list.innerHTML = '<div class="cabinet-empty">联系方式加载失败</div>';
+  }
+}
+
+async function deleteFamilyContact(id) {
+  await fetch(`/api/family/${id}`, { method: 'DELETE' });
+  toast('已解绑该家人');
+  refreshFamilyContacts();
+}
+
+async function refreshFamilyLogs() {
+  const box = $('#familyLogs');
+  if (!box) return;
+  try {
+    const logs = await fetch('/api/family/logs').then(r => r.json());
+    if (!logs.length) { box.innerHTML = '<div class="cabinet-empty">暂无发送记录</div>'; return; }
+    const statusText = { sent: '已发送', mock: '演示留痕', failed: '发送失败' };
+    box.innerHTML = logs.map(l => `
+      <div class="record-item ${l.status === 'sent' ? '' : 'pending'}">
+        <div class="record-item-head"><strong>${escapeHtml(l.contact_name || l.phone)}</strong><span>${statusText[l.status] || l.status}</span></div>
+        <p>${escapeHtml(l.content)}<br><small>${escapeHtml(l.created_at || '')}</small></p>
+      </div>`).join('');
+  } catch (error) {
+    box.innerHTML = '<div class="cabinet-empty">记录加载失败</div>';
+  }
+}
+function answerByKeyword(text, med) {
+  const q = (text || '').toLowerCase();
+  const has = (...ks) => ks.some(k => q.includes(k));
+  if (has('饭前', '饭后', '空腹', '餐前', '餐后', '什么时候吃', '何时吃', '几点吃')) {
+    return { answer: `${med.name}。${med.timing || '服用时间请按医生或药师交代。'}` };
+  }
+  if (has('一天', '几次', '频次', '多久一次', '每日', '频率')) {
+    return { answer: `${med.name}的服用频次：${med.frequency || '请按医生或药师交代。'}` };
+  }
+  if (has('用量', '剂量', '一次', '几片', '几粒', '毫升', '用法', '怎么吃', '吃多少', '多少量', 'mg', '规格', '说明书怎么写')) {
+    return { answer: `${med.name}：${med.usage || med.doseAmount || '用法用量请按说明书或医嘱。'}` };
+  }
+  if (has('忘', '漏服', '错过', '没吃', '忘记', '迟了')) {
+    return { answer: med.missed || '忘服时不要自行加倍，请咨询医生或药师。' };
+  }
+  if (has('禁忌', '注意事项', '不能', '不宜', '忌口', '副作用', '不适', '不良反应', '警告', '小心', '禁忌证')) {
+    return { answer: `${med.caution || '请按说明书核对注意事项。'} 如果不适严重或持续，请及时就医。` };
+  }
+  if (has('一起吃', '联用', '搭配', '其他药', '冲突', '相互作用', '混着', '同时吃', '能不能和')) {
+    return { answer: '请不要自行叠加或停用药物。您可以打开“用药冲突自查”，把正在吃的药都选上；最终请让医生或药师核对。' };
+  }
+  return { answer: `我目前只能根据「${med.name}」的说明书信息回答服用时间、用法用量、频次、漏服处理、注意事项和联用问题。您可以换个说法，或点选下方常见问题。` };
+}
