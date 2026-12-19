@@ -112,7 +112,17 @@ const fallbackFoodFoods = [
   { food1: '柿子', food2: '螃蟹', risk: '传统认为同食易引起胃部不适、腹胀，肠胃弱者尤其注意。' }
 ];
 
-const foodOptions = ['螃蟹', '菠菜', '豆腐', '蜂蜜', '葱', '虾', '富含维生素C食物', '牛奶', '巧克力', '萝卜', '人参', '西柚 / 葡萄柚', '含酒精饮品', '酒类', '浓茶', '含糖饮料', '高糖甜点', '辛辣生冷油腻食物', '高盐腌制食物', '浓咖啡'];
+const foodCatalog = {
+  '蔬菜': ['菠菜', '萝卜', '葱', '西红柿', '黄瓜', '大白菜', '芹菜', '韭菜', '胡萝卜', '冬瓜', '苦瓜', '西兰花', '茄子', '土豆'],
+  '水果': ['西柚 / 葡萄柚', '富含维生素C食物', '柿子', '柠檬', '山楂', '香蕉', '苹果', '橙子', '梨', '牛油果', '西瓜', '葡萄'],
+  '水产生鲜': ['螃蟹', '虾', '海鱼', '海带', '牡蛎', '贝类', '带鱼'],
+  '肉蛋奶': ['牛奶', '鸡蛋', '猪肉', '牛肉', '羊肉', '鸭肉', '动物肝脏'],
+  '主食豆制品': ['豆腐', '米饭', '面条', '红薯', '豆浆', '黄豆', '燕麦'],
+  '饮品 / 酒精': ['含酒精饮品', '酒类', '浓茶', '浓咖啡', '含糖饮料', '可乐', '蜂蜜水'],
+  '腌制 / 调味': ['高盐腌制食物', '辛辣生冷油腻食物', '高糖甜点', '咸菜', '腊肉', '辣椒', '生姜', '大蒜'],
+  '滋补 / 其他': ['蜂蜜', '人参', '巧克力', '坚果', '木耳', '香菇']
+};
+const foodOptions = Object.values(foodCatalog).flat();
 let dbDrugFoods = [];
 let dbFoodFoods = [];
 let dbFoodOptions = [];
@@ -120,6 +130,43 @@ let dbFoodOptions = [];
 const currentDrugFoods = () => dbDrugFoods.length ? dbDrugFoods : fallbackDrugFoods;
 const currentFoodFoods = () => dbFoodFoods.length ? dbFoodFoods : fallbackFoodFoods;
 const currentFoodOptions = () => dbFoodOptions.length ? dbFoodOptions : foodOptions;
+function foodPickerGroups(allOptions) {
+  const inCatalog = new Set(foodOptions);
+  const extra = allOptions.filter(f => !inCatalog.has(f));
+  const groups = Object.entries(foodCatalog).map(([label, items]) => ({ label, items }));
+  if (extra.length) groups.push({ label: '其他', items: extra });
+  return groups;
+}
+
+function renderFoodPicker(selected, allOptions, ids) {
+  const groups = foodPickerGroups(allOptions);
+  const chips = selected.length
+    ? selected.map(f => `<span class="chip">${escapeHtml(f)}<button class="chip-x" data-rm="${escapeHtml(f)}" type="button" aria-label="移除">×</button></span>`).join('')
+    : '<span class="cabinet-empty">还没选，从下面分类下拉里挑，或手动输入添加。</span>';
+  return `
+    <div class="chip-row" id="${ids.chips}">${chips}</div>
+    <select id="${ids.select}" class="search-input food-select">
+      <option value="" disabled selected>请选择食物 / 饮品（分类下拉）</option>
+      ${groups.map(g => `<optgroup label="${escapeHtml(g.label)}">${g.items.map(f => `<option value="${escapeHtml(f)}" ${selected.includes(f) ? 'disabled' : ''}>${escapeHtml(f)}</option>`).join('')}</optgroup>`).join('')}
+    </select>
+    <div class="search-row">
+      <input id="${ids.input}" class="search-input" type="text" placeholder="下拉里没有？输入新名称添加">
+      <button class="search-add" id="${ids.add}" type="button">添加</button>
+    </div>`;
+}
+
+function bindFoodPicker(ids, handlers) {
+  const sel = $('#' + ids.select);
+  if (sel) sel.addEventListener('change', () => { if (sel.value) handlers.toggle(sel.value); });
+  $$('[data-rm]', $('#' + ids.chips)).forEach(btn => btn.addEventListener('click', () => handlers.remove(btn.dataset.rm)));
+  const add = $('#' + ids.add), input = $('#' + ids.input);
+  if (add) add.addEventListener('click', () => {
+    const v = (input ? input.value : '').trim();
+    if (!v) { toast('请先输入食物 / 饮品名称'); return; }
+    handlers.add(v);
+  });
+  if (input) input.addEventListener('keydown', e => { if (e.key === 'Enter') add.click(); });
+}
 function computeDrugFood() {
   const meds = activeMedicines();
   const selectedFoods = state.drugFoodFoods || [];
@@ -630,50 +677,26 @@ const modalViews = {
   },
   drugFood() {
     const c = computeDrugFood();
+    const ids = { select: 'dfSelect', chips: 'dfChips', input: 'dfInput', add: 'dfAdd' };
     openModal('药食冲突', `
-      <p>勾选您正在吃的药和今天打算吃的食物，帮您看看有没有需要避开的搭配；也可以直接输入名称搜索或添加。</p>
+      <p>勾选您正在吃的药和今天打算吃的食物，帮您看看有没有需要避开的搭配；可从分类下拉选择，也可以手动输入新名称。</p>
       <h3 class="modal-section-title">我的药物</h3>
       ${c.meds.length ? c.meds.map(med => `<div class="med-option selected"><span class="med-option-icon">${escapeHtml(med.name.slice(0, 1))}</span><span><strong>${escapeHtml(med.name)}</strong><small>${escapeHtml(med.frequency)}</small></span></div>`).join('') : '<div class="cabinet-empty">药箱暂无在用药物</div>'}
       <h3 class="modal-section-title">今天接触的食物 / 饮品（已选 ${c.selectedFoods.length} 项）</h3>
-      <div class="search-row">
-        <input id="dfSearch" class="search-input" type="search" placeholder="搜索食物 / 饮品，或输入新名称">
-        <button class="search-add" id="dfAdd" type="button">添加</button>
-      </div>
-      <div class="option-grid" id="dfGrid">
-        ${c.gridFoods.map(f => {
-          const sel = c.selectedFoods.includes(f);
-          const isCustom = !c.allOptions.includes(f);
-          return `<button class="med-option ${sel ? 'selected' : ''} ${isCustom ? 'custom' : ''}" data-dfood="${escapeHtml(f)}" aria-pressed="${sel}"><span class="med-option-icon">食</span><span><strong>${escapeHtml(f)}</strong>${isCustom ? '<small class="custom-tag">自定义</small>' : ''}</span><span class="med-check">${sel ? '✓' : '+'}</span></button>`;
-        }).join('')}
-      </div>
+      ${renderFoodPicker(c.selectedFoods, c.allOptions, ids)}
       <p class="help-copy">选好后点“查看冲突结果”，结果会单独弹出。</p>
       <button class="modal-action" id="dfCheck" type="button">查看冲突结果</button>
       <button class="modal-action secondary" id="doneDrugFood" type="button">检查完成</button>
     `, '安全搭配');
-    const dfSearch = $('#dfSearch');
-    if (dfSearch) dfSearch.addEventListener('input', () => {
-      const q = dfSearch.value.trim();
-      $$('#dfGrid [data-dfood]', $('#modalBody')).forEach(btn => {
-        btn.style.display = btn.dataset.dfood.includes(q) ? '' : 'none';
-      });
+    const setFoods = arr => { state.drugFoodFoods = arr; storage.set('drugFoodFoods', arr); modalViews.drugFood(); };
+    bindFoodPicker(ids, {
+      toggle: f => setFoods(state.drugFoodFoods.includes(f) ? state.drugFoodFoods.filter(x => x !== f) : [...state.drugFoodFoods, f]),
+      remove: f => setFoods(state.drugFoodFoods.filter(x => x !== f)),
+      add: v => {
+        if (state.drugFoodFoods.includes(v)) { toast('该食物已在已选列表'); return; }
+        setFoods([...state.drugFoodFoods, v]);
+      }
     });
-    const dfAdd = $('#dfAdd');
-    if (dfAdd) dfAdd.addEventListener('click', () => {
-      const val = (dfSearch ? dfSearch.value : '').trim();
-      if (!val) { toast('请先输入食物 / 饮品名称'); return; }
-      state.drugFoodFoods = state.drugFoodFoods || [];
-      if (state.drugFoodFoods.includes(val)) { toast('该食物已在已选列表'); }
-      else { state.drugFoodFoods = [...state.drugFoodFoods, val]; storage.set('drugFoodFoods', state.drugFoodFoods); }
-      modalViews.drugFood();
-      const ni = $('#dfSearch'); if (ni) ni.focus();
-    });
-    $$('[data-dfood]', $('#modalBody')).forEach(button => button.addEventListener('click', () => {
-      const f = button.dataset.dfood;
-      state.drugFoodFoods = state.drugFoodFoods || [];
-      state.drugFoodFoods = state.drugFoodFoods.includes(f) ? state.drugFoodFoods.filter(x => x !== f) : [...state.drugFoodFoods, f];
-      storage.set('drugFoodFoods', state.drugFoodFoods);
-      modalViews.drugFood();
-    }));
     $('#dfCheck').addEventListener('click', () => modalViews.drugFoodResult());
     $('#doneDrugFood').addEventListener('click', closeModal);
   },
@@ -719,48 +742,24 @@ const modalViews = {
   },
   foodFood() {
     const c = computeFoodFood();
+    const ids = { select: 'ffSelect', chips: 'ffChips', input: 'ffInput', add: 'ffAdd' };
     openModal('食食相克', `
-      <p>勾选今天吃的两种或以上食物，对照传统说法看看有没有搭配禁忌；也可以直接输入名称搜索或添加。</p>
+      <p>勾选今天吃的两种或以上食物，对照传统说法看看有没有搭配禁忌；可从分类下拉选择，也可以手动输入新名称。</p>
       <h3 class="modal-section-title">今天吃的食物（已选 ${c.selected.length} 项）</h3>
-      <div class="search-row">
-        <input id="ffSearch" class="search-input" type="search" placeholder="搜索食物，或输入新名称">
-        <button class="search-add" id="ffAdd" type="button">添加</button>
-      </div>
-      <div class="option-grid" id="ffGrid">
-        ${c.gridFoods.map(f => {
-          const sel = c.selected.includes(f);
-          const isCustom = !c.allOptions.includes(f);
-          return `<button class="med-option ${sel ? 'selected' : ''} ${isCustom ? 'custom' : ''}" data-ffood="${escapeHtml(f)}" aria-pressed="${sel}"><span class="med-option-icon">食</span><span><strong>${escapeHtml(f)}</strong>${isCustom ? '<small class="custom-tag">自定义</small>' : ''}</span><span class="med-check">${sel ? '✓' : '+'}</span></button>`;
-        }).join('')}
-      </div>
+      ${renderFoodPicker(c.selected, c.allOptions, ids)}
       <p class="help-copy">选好后点“查看相克结果”，结果会单独弹出。</p>
       <button class="modal-action" id="ffCheck" type="button">查看相克结果</button>
       <button class="modal-action secondary" id="doneFoodFood" type="button">检查完成</button>
     `, '食物搭配');
-    const ffSearch = $('#ffSearch');
-    if (ffSearch) ffSearch.addEventListener('input', () => {
-      const q = ffSearch.value.trim();
-      $$('#ffGrid [data-ffood]', $('#modalBody')).forEach(btn => {
-        btn.style.display = btn.dataset.ffood.includes(q) ? '' : 'none';
-      });
+    const setFoods = arr => { state.foodFoods = arr; storage.set('foodFoods', arr); modalViews.foodFood(); };
+    bindFoodPicker(ids, {
+      toggle: f => setFoods(state.foodFoods.includes(f) ? state.foodFoods.filter(x => x !== f) : [...state.foodFoods, f]),
+      remove: f => setFoods(state.foodFoods.filter(x => x !== f)),
+      add: v => {
+        if (state.foodFoods.includes(v)) { toast('该食物已在已选列表'); return; }
+        setFoods([...state.foodFoods, v]);
+      }
     });
-    const ffAdd = $('#ffAdd');
-    if (ffAdd) ffAdd.addEventListener('click', () => {
-      const val = (ffSearch ? ffSearch.value : '').trim();
-      if (!val) { toast('请先输入食物名称'); return; }
-      state.foodFoods = state.foodFoods || [];
-      if (state.foodFoods.includes(val)) { toast('该食物已在已选列表'); }
-      else { state.foodFoods = [...state.foodFoods, val]; storage.set('foodFoods', state.foodFoods); }
-      modalViews.foodFood();
-      const ni = $('#ffSearch'); if (ni) ni.focus();
-    });
-    $$('[data-ffood]', $('#modalBody')).forEach(button => button.addEventListener('click', () => {
-      const f = button.dataset.ffood;
-      state.foodFoods = state.foodFoods || [];
-      state.foodFoods = state.foodFoods.includes(f) ? state.foodFoods.filter(x => x !== f) : [...state.foodFoods, f];
-      storage.set('foodFoods', state.foodFoods);
-      modalViews.foodFood();
-    }));
     $('#ffCheck').addEventListener('click', () => modalViews.foodFoodResult());
     $('#doneFoodFood').addEventListener('click', closeModal);
   },

@@ -539,3 +539,8 @@ button:active { transform: scale(.98); }
 .unknown-box { margin-top: 16px; padding: 15px 17px; border: 1px dashed var(--amber); border-radius: 16px; background: var(--amber-soft); }
 .unknown-box .modal-section-title { margin-top: 0; }
 .unknown-box p { margin-top: 6px; }
+.food-select { width: 100%; margin: 12px 0; appearance: none; -webkit-appearance: none; cursor: pointer; background-image: url("data:image/svg+xml;charset=utf8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23666' stroke-width='2'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 14px center; }
+.chip-row { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0; }
+.chip { display: inline-flex; align-items: center; gap: 6px; padding: 8px 12px; border-radius: 999px; background: var(--green-soft); color: var(--green); font-size: calc(14px * var(--font-scale)); font-weight: 600; }
+.chip-x { border: 0; background: none; color: var(--green); cursor: pointer; font-size: calc(16px * var(--font-scale)); line-height: 1; padding: 0 2px; }
+.chip-x:hover { color: var(--amber); }
