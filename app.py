@@ -1,4 +1,6 @@
 import os
+import random
+import time
 import re
 from flask import Flask, render_template, jsonify, request
 from flask_sqlalchemy import SQLAlchemy
@@ -283,6 +285,25 @@ def send_sms(phone, contact_name, content):
     return {'ok': True, 'status': 'mock', 'message': '未配置真实短信凭证，已在本地留痕（演示模式）'}
 
 
+# 绑定验证码：内存暂存 5 分钟有效；未接短信时为演示模式
+_SMS_CODES = {}
+
+
+@app.route('/api/family/send-code', methods=['POST'])
+def api_family_send_code():
+    data = request.get_json(silent=True) or {}
+    phone = (data.get('phone') or '').strip()
+    if not re.match(r'^1\d{10}$', phone):
+        return jsonify({'ok': False, 'message': '手机号格式不正确（11 位手机号）'}), 400
+    code = str(random.randint(100000, 999999))
+    _SMS_CODES[phone] = {'code': code, 'expire': time.time() + 300}
+    if _sms_configured():
+        # 预留：接入验证码专用短信模板后，在此把验证码发到家人手机
+        send_sms(phone, '家人绑定', '您的绑定验证码是 %s，5 分钟内有效。' % code)
+        return jsonify({'ok': True, 'message': '验证码已发送', 'demoCode': ''})
+    return jsonify({'ok': True, 'message': '演示模式：验证码已生成（未接入真实短信）', 'demoCode': code})
+
+
 @app.route('/api/family', methods=['GET'])
 def api_family_list():
     rows = FamilyContact.query.order_by(FamilyContact.id.asc()).all()
@@ -299,6 +320,11 @@ def api_family_save():
         return jsonify({'ok': False, 'message': '请填写家人称呼'}), 400
     if not re.match(r'^1\d{10}$', phone):
         return jsonify({'ok': False, 'message': '手机号格式不正确（11 位手机号）'}), 400
+    code = (data.get('code') or '').strip()
+    stored = _SMS_CODES.get(phone)
+    if not stored or stored['code'] != code or stored['expire'] < time.time():
+        return jsonify({'ok': False, 'message': '验证码错误或已过期，请重新获取'}), 400
+    _SMS_CODES.pop(phone, None)
     contact = FamilyContact.query.filter_by(phone=phone).first()
     if contact:
         contact.name, contact.relation = name, relation
