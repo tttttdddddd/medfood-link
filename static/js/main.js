@@ -100,7 +100,8 @@ const fallbackDrugFoods = [
   { drug: '钙片', food: '高纤维食物', risk: '高纤维食物可能影响钙吸收，建议间隔食用。' },
   { drug: '二甲双胍', food: '含糖饮料', risk: '降糖期间应控制精制糖，避免含糖饮料。' },
   { drug: '二甲双胍', food: '高糖甜点', risk: '避免高糖甜点，按医嘱控制主食与糖分。' },
-  { drug: '二甲双胍', food: '酒类', risk: '饮酒可能引发低血糖，需避免。' }
+  { drug: '二甲双胍', food: '酒类', risk: '饮酒可能引发低血糖，需避免。' },
+  { drug: '二甲双胍', food: '蜂蜜', risk: '降糖期间应控制甜食，蜂蜜含糖量较高，建议少量并计入当日糖分。' },
 ];
 
 const fallbackFoodFoods = [
@@ -109,7 +110,13 @@ const fallbackFoodFoods = [
   { food1: '虾', food2: '富含维生素C食物', risk: '大量同食的传统说法，正常饮食量一般无需过度担心，肠胃敏感者留意。' },
   { food1: '牛奶', food2: '巧克力', risk: '传统说法认为影响消化吸收，建议间隔食用。' },
   { food1: '萝卜', food2: '人参', risk: '传统认为萝卜会削弱人参补益作用，服用补品期间避免同食。' },
-  { food1: '柿子', food2: '螃蟹', risk: '传统认为同食易引起胃部不适、腹胀，肠胃弱者尤其注意。' }
+  { food1: '柿子', food2: '螃蟹', risk: '传统认为同食易引起胃部不适、腹胀，肠胃弱者尤其注意。' },
+  { food1: '黄瓜', food2: '西红柿', risk: '传统说法认为黄瓜中的分解酶会破坏西红柿的维生素C，建议分开食用。' },
+  { food1: '萝卜', food2: '木耳', risk: '传统说法认为萝卜与木耳同食可能引起皮肤不适，过敏体质者尤其留意。' },
+  { food1: '豆腐', food2: '蜂蜜', risk: '民间说法认为同食易引起腹泻，肠胃敏感者建议间隔食用。' },
+  { food1: '牛奶', food2: '橙子', risk: '传统说法认为酸性水果与牛奶同食影响消化吸收，建议间隔食用。' },
+  { food1: '鸡蛋', food2: '豆浆', risk: '传统说法认为同食会影响蛋白质消化吸收，建议间隔食用。' },
+  { food1: '螃蟹', food2: '海带', risk: '二者偏寒凉，肠胃虚寒者不宜一次性大量同食。' },
 ];
 
 const foodCatalog = {
@@ -142,12 +149,14 @@ function renderFoodPicker(selected, allOptions, ids) {
   const groups = foodPickerGroups(allOptions);
   const chips = selected.length
     ? selected.map(f => `<span class="chip">${escapeHtml(f)}<button class="chip-x" data-rm="${escapeHtml(f)}" type="button" aria-label="移除">×</button></span>`).join('')
-    : '<span class="cabinet-empty">还没选，从下面分类下拉里挑，或手动输入添加。</span>';
+    : '<span class="cabinet-empty">已选食物会显示在这里：先选分类，再从该分类下挑食物，也可手动输入添加。</span>';
+  const catOptions = ['<option value="" disabled selected>请先选择分类</option>']
+    .concat(groups.map(g => `<option value="${escapeHtml(g.label)}">${escapeHtml(g.label)}</option>`));
   return `
     <div class="chip-row" id="${ids.chips}">${chips}</div>
-    <select id="${ids.select}" class="search-input food-select">
-      <option value="" disabled selected>请选择食物 / 饮品（分类下拉）</option>
-      ${groups.map(g => `<optgroup label="${escapeHtml(g.label)}">${g.items.map(f => `<option value="${escapeHtml(f)}" ${selected.includes(f) ? 'disabled' : ''}>${escapeHtml(f)}</option>`).join('')}</optgroup>`).join('')}
+    <select id="${ids.cat}" class="search-input food-select">${catOptions.join('')}</select>
+    <select id="${ids.select}" class="search-input food-select" disabled>
+      <option value="" disabled selected>请先选择分类</option>
     </select>
     <div class="search-row">
       <input id="${ids.input}" class="search-input" type="text" placeholder="下拉里没有？输入新名称添加">
@@ -155,8 +164,18 @@ function renderFoodPicker(selected, allOptions, ids) {
     </div>`;
 }
 
-function bindFoodPicker(ids, handlers) {
-  const sel = $('#' + ids.select);
+function bindFoodPicker(ids, allOptions, handlers) {
+  const groups = foodPickerGroups(allOptions);
+  const cat = $('#' + ids.cat), sel = $('#' + ids.select);
+  const fillFoods = label => {
+    const group = groups.find(g => g.label === label);
+    const items = group ? group.items : [];
+    if (!sel) return;
+    sel.innerHTML = ['<option value="" disabled selected>请选择该分类下的食物</option>']
+      .concat(items.map(f => `<option value="${escapeHtml(f)}">${escapeHtml(f)}</option>`)).join('');
+    sel.disabled = !group;
+  };
+  if (cat) cat.addEventListener('change', () => fillFoods(cat.value));
   if (sel) sel.addEventListener('change', () => { if (sel.value) handlers.toggle(sel.value); });
   $$('[data-rm]', $('#' + ids.chips)).forEach(btn => btn.addEventListener('click', () => handlers.remove(btn.dataset.rm)));
   const add = $('#' + ids.add), input = $('#' + ids.input);
@@ -179,8 +198,7 @@ function computeDrugFood() {
       if (selectedFoods.some(x => x === r.food || x.includes(r.food) || r.food.includes(x))) risks.push({ med: med.name, food: r.food, risk: r.risk });
     });
   });
-  const knownFoods = new Set(currentDrugFoods().map(r => r.food));
-  const unknownFoods = [...new Set(selectedFoods.filter(f => !knownFoods.has(f)))];
+  const unknownFoods = [...new Set(selectedFoods.filter(f => !allOptions.includes(f)))];
   const gridFoods = [...new Set([...allOptions, ...customSelected])];
   return { meds, selectedFoods, allOptions, customSelected, risks, unknownFoods, gridFoods,
     defaultDrug: meds[0] ? meds[0].name : '',
@@ -199,9 +217,7 @@ function computeFoodFood() {
       if (rule) risks.push({ a, b, risk: rule.risk });
     }
   }
-  const knownNames = new Set();
-  currentFoodFoods().forEach(r => { knownNames.add(r.food1); knownNames.add(r.food2); });
-  const unknownFoods = [...new Set(selected.filter(f => !knownNames.has(f)))];
+  const unknownFoods = [...new Set(selected.filter(f => !allOptions.includes(f)))];
   const gridFoods = [...new Set([...allOptions, ...customSelected])];
   return { selected, allOptions, customSelected, risks, unknownFoods, gridFoods,
     defaultA: selected[0] || '', defaultB: selected[1] || unknownFoods[0] || '' };
@@ -677,7 +693,7 @@ const modalViews = {
   },
   drugFood() {
     const c = computeDrugFood();
-    const ids = { select: 'dfSelect', chips: 'dfChips', input: 'dfInput', add: 'dfAdd' };
+    const ids = { select: 'dfSelect', cat: 'dfCat', chips: 'dfChips', input: 'dfInput', add: 'dfAdd' };
     openModal('药食冲突', `
       <p>勾选您正在吃的药和今天打算吃的食物，帮您看看有没有需要避开的搭配；可从分类下拉选择，也可以手动输入新名称。</p>
       <h3 class="modal-section-title">我的药物</h3>
@@ -689,7 +705,7 @@ const modalViews = {
       <button class="modal-action secondary" id="doneDrugFood" type="button">检查完成</button>
     `, '安全搭配');
     const setFoods = arr => { state.drugFoodFoods = arr; storage.set('drugFoodFoods', arr); modalViews.drugFood(); };
-    bindFoodPicker(ids, {
+    bindFoodPicker(ids, c.allOptions, {
       toggle: f => setFoods(state.drugFoodFoods.includes(f) ? state.drugFoodFoods.filter(x => x !== f) : [...state.drugFoodFoods, f]),
       remove: f => setFoods(state.drugFoodFoods.filter(x => x !== f)),
       add: v => {
@@ -742,7 +758,7 @@ const modalViews = {
   },
   foodFood() {
     const c = computeFoodFood();
-    const ids = { select: 'ffSelect', chips: 'ffChips', input: 'ffInput', add: 'ffAdd' };
+    const ids = { select: 'ffSelect', cat: 'ffCat', chips: 'ffChips', input: 'ffInput', add: 'ffAdd' };
     openModal('食食相克', `
       <p>勾选今天吃的两种或以上食物，对照传统说法看看有没有搭配禁忌；可从分类下拉选择，也可以手动输入新名称。</p>
       <h3 class="modal-section-title">今天吃的食物（已选 ${c.selected.length} 项）</h3>
@@ -752,7 +768,7 @@ const modalViews = {
       <button class="modal-action secondary" id="doneFoodFood" type="button">检查完成</button>
     `, '食物搭配');
     const setFoods = arr => { state.foodFoods = arr; storage.set('foodFoods', arr); modalViews.foodFood(); };
-    bindFoodPicker(ids, {
+    bindFoodPicker(ids, c.allOptions, {
       toggle: f => setFoods(state.foodFoods.includes(f) ? state.foodFoods.filter(x => x !== f) : [...state.foodFoods, f]),
       remove: f => setFoods(state.foodFoods.filter(x => x !== f)),
       add: v => {
