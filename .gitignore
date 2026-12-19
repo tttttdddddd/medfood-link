@@ -1,0 +1,23 @@
+# 虚拟环境
+venv/
+.venv/
+env/
+
+# Python 缓存
+__pycache__/
+*.py[cod]
+*.pyc
+
+# 本地开发数据库（部署时切换 MySQL）
+instance/*.db
+instance/*.db-journal
+*.sqlite3
+
+# IDE / 系统
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+
+# 日志
+*.log

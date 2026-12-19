@@ -1,0 +1,229 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#f5f3ec">
+  <meta name="description" content="银安药伴——为长辈设计的大字版用药助手。拍照读懂药盒、语音听用法、用药冲突提醒、服药记录与家人查看。">
+  <title>银安药伴 · 用药说明，一看就懂</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='18' fill='%231d5748'/%3E%3Cpath d='M32 14v36M14 32h36' stroke='%23fff' stroke-width='9' stroke-linecap='round'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+</head>
+<body>
+  <a class="skip-link" href="#main">跳到主要内容</a>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="./" aria-label="银安药伴首页">
+        <span class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 32 32"><path d="M13 5h6v8h8v6h-8v8h-6v-8H5v-6h8z" fill="currentColor"/></svg>
+        </span>
+        <span class="brand-copy"><strong>银安药伴</strong><small>您的安心用药小帮手</small></span>
+      </a>
+      <nav class="main-nav" aria-label="主导航">
+        <button class="nav-item active" data-nav="home"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10.5 12 3l9 7.5V21h-6v-7H9v7H3z"/></svg>用药助手</button>
+        <button class="nav-item" data-open="cabinet"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16v14H4zM9 7V3h6v4M4 12h16M10 12v3h4v-3"/></svg>我的药箱</button>
+        <button class="nav-item" data-open="records"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3h10a2 2 0 0 1 2 2v16H5V5a2 2 0 0 1 2-2Zm1 5h8M8 12h8M8 16h5"/></svg>服药记录</button>
+        <button class="nav-item" data-open="family"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2m20 0v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/><circle cx="9" cy="7" r="4"/></svg>家人查看</button>
+      </nav>
+      <div class="header-tools">
+        <button class="profile-button" id="profileButton" data-open="profile" aria-label="选择使用人群">成人</button>
+        <div class="font-switch" role="group" aria-label="字体大小">
+          <button data-font="standard" title="标准字体" aria-label="标准字体">A</button>
+          <button class="selected" data-font="large" title="大字体" aria-label="大字体">A<sup>+</sup></button>
+          <button data-font="xlarge" title="特大字体" aria-label="特大字体">A<sup>++</sup></button>
+        </div>
+        <button class="icon-button theme-button" id="themeToggle" aria-label="切换深色护眼模式" title="深色护眼模式">
+          <svg class="moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20.5 14.2A8.5 8.5 0 0 1 9.8 3.5a8.5 8.5 0 1 0 10.7 10.7Z"/></svg>
+          <svg class="sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M19 5l-1.5 1.5m-11 11L5 19"/></svg>
+        </button>
+        <button class="avatar" id="accountButton" data-open="account" aria-label="登录、注册或免登录体验">我</button>
+      </div>
+    </div>
+  </header>
+
+  <main id="main" class="page-shell">
+    <section class="welcome-row" aria-labelledby="welcome-title">
+      <div>
+        <p class="eyebrow">今天是 11 月 30 日 · 星期一</p>
+        <h1 id="welcome-title">您好，记得照顾好自己</h1>
+        <p class="welcome-subtitle">药怎么吃，银安药伴念给您听。</p>
+      </div>
+      <div class="today-status" id="todayStatus" data-taken="false">
+        <span class="status-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/></svg></span>
+        <div><small>今日服药</small><strong id="todayStatusText">还有 1 次待服用</strong></div>
+      </div>
+    </section>
+
+    <div class="workspace-grid">
+      <aside class="left-column" aria-label="识别和提醒">
+        <section class="scan-card">
+          <div class="scan-card-heading">
+            <span class="scan-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8V5a1 1 0 0 1 1-1h3m8 0h3a1 1 0 0 1 1 1v3m0 8v3a1 1 0 0 1-1 1h-3m-8 0H5a1 1 0 0 1-1-1v-3M3 12h18"/></svg></span>
+            <div><h2>添加我的药盒</h2><p>可以拍照，也可以从相册选择</p></div>
+          </div>
+
+          <div class="medicine-scene" aria-label="降压药药瓶与说明书示例插画" role="img">
+            <svg viewBox="0 0 420 260" class="medicine-illustration" aria-hidden="true">
+              <defs>
+                <linearGradient id="bottleBody" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#6f3d1f"/><stop offset=".22" stop-color="#ad7142"/><stop offset=".65" stop-color="#8b512b"/><stop offset="1" stop-color="#5d3119"/></linearGradient>
+                <linearGradient id="cap" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fdfcf7"/><stop offset="1" stop-color="#d9d8ce"/></linearGradient>
+                <linearGradient id="label" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fffefa"/><stop offset="1" stop-color="#f0efe6"/></linearGradient>
+                <filter id="shadow" x="-30%" y="-30%" width="160%" height="180%"><feDropShadow dx="0" dy="14" stdDeviation="12" flood-color="#173a30" flood-opacity=".2"/></filter>
+                <filter id="paperShadow" x="-30%" y="-30%" width="160%" height="180%"><feDropShadow dx="0" dy="8" stdDeviation="7" flood-color="#173a30" flood-opacity=".16"/></filter>
+                <pattern id="capRidges" width="8" height="8" patternUnits="userSpaceOnUse"><path d="M2 0v8" stroke="#d4d2c7" stroke-width="1.4"/></pattern>
+              </defs>
+              <ellipse cx="208" cy="227" rx="176" ry="17" fill="#173a30" opacity=".13"/>
+              <g transform="rotate(-5 306 165)" filter="url(#paperShadow)">
+                <path d="M246 91h129l20 126H228z" fill="#e8e3d1"/>
+                <path d="M246 91h129l-12 77H232z" fill="#fffdf4"/>
+                <path d="M258 109h99M256 120h93M254 131h97M252 142h82" stroke="#c5c0af" stroke-width="4" stroke-linecap="round"/>
+                <path d="M250 184h113M246 197h108M242 210h99" stroke="#d0cab7" stroke-width="3" stroke-linecap="round"/>
+                <path d="M239 172h124" stroke="#b9b39f" stroke-width="2"/>
+                <rect x="258" y="99" width="42" height="8" rx="4" fill="#4f8876"/>
+              </g>
+              <g filter="url(#shadow)">
+                <rect x="76" y="74" width="133" height="146" rx="21" fill="url(#bottleBody)"/>
+                <path d="M91 86c0-8 7-14 15-14h73c8 0 15 6 15 14v123H91Z" fill="#fff" opacity=".09"/>
+                <rect x="87" y="59" width="111" height="35" rx="8" fill="url(#cap)"/>
+                <rect x="87" y="67" width="111" height="27" rx="5" fill="url(#capRidges)"/>
+                <path d="M88 83h109" stroke="#bcbbae" stroke-width="2"/>
+                <rect x="83" y="105" width="120" height="87" rx="5" fill="url(#label)"/>
+                <rect x="95" y="116" width="36" height="6" rx="3" fill="#33705e"/>
+                <text x="95" y="141" font-size="15" font-weight="700" fill="#244b3f" font-family="Microsoft YaHei, sans-serif">降压药</text>
+                <text x="95" y="157" font-size="9" fill="#5e6b64" font-family="Microsoft YaHei, sans-serif">苯磺酸氨氯地平片</text>
+                <path d="M95 167h94" stroke="#d5d9cd"/>
+                <text x="95" y="181" font-size="10" fill="#3d554a" font-family="Microsoft YaHei, sans-serif">5mg × 14 片</text>
+              </g>
+              <g transform="translate(198 204)" filter="url(#paperShadow)">
+                <ellipse cx="41" cy="31" rx="43" ry="14" fill="#d6d0bd"/>
+                <ellipse cx="41" cy="27" rx="43" ry="14" fill="#faf8ef"/>
+                <g transform="rotate(-15 28 22)"><rect x="12" y="18" width="30" height="13" rx="6.5" fill="#fdfcf7" stroke="#deddd4"/><path d="M27 18v13" stroke="#deddd4"/></g>
+                <g transform="rotate(25 57 23)"><rect x="42" y="16" width="29" height="13" rx="6.5" fill="#fdfcf7" stroke="#deddd4"/><path d="M56.5 16v13" stroke="#deddd4"/></g>
+              </g>
+            </svg>
+            <span class="scene-badge"><span></span>示例药盒</span>
+          </div>
+
+          <button class="upload-button" id="uploadButton">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h4l2-3h4l2 3h4v13H4z"/><circle cx="12" cy="13" r="4"/></svg>
+            添加药盒照片
+          </button>
+          <input type="file" id="cameraInput" accept="image/*" capture="environment" hidden>
+          <input type="file" id="libraryInput" accept="image/*" hidden>
+          <button class="cabinet-link" data-open="cabinet">查看我的药箱 <span>→</span></button>
+          <p class="scan-note"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 8 3v6c0 5-8 9-8 9s-8-4-8-9V6z"/><path d="m8.5 12 2.5 2.5 4.5-5"/></svg>照片只保存在您的设备，不会公开</p>
+        </section>
+
+        <section class="next-dose-card" aria-labelledby="next-dose-title">
+          <div class="section-topline"><h2 id="next-dose-title">下一次吃药</h2><button class="text-button" data-open="reminder">设置提醒</button></div>
+          <div class="next-dose-main"><strong id="nextDoseTime">08:00</strong><span class="dose-tag" id="nextDoseFrequency">每天 1 次</span></div>
+          <p id="nextDoseText">苯磺酸氨氯地平片 <b>1 片</b></p>
+          <button class="reminder-switch-row" id="reminderToggle" role="switch" aria-checked="true">
+            <span class="bell-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4"/></svg></span>
+            <span><strong>到点语音提醒</strong><small>已开启 · 本机演示</small></span>
+            <span class="switch-track"><span></span></span>
+          </button>
+        </section>
+      </aside>
+
+      <section class="medicine-card" aria-labelledby="medicine-title">
+        <div class="medicine-card-header">
+          <div class="recognized-label" id="medicineStatus"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/></svg><span>示例药品</span></div>
+          <div class="medicine-header-actions">
+            <button class="header-text-button" id="editMedicineButton">修改信息</button>
+            <button class="header-text-button stop" id="stopMedicineButton">停止使用</button>
+            <button class="small-icon-button" id="shareButton" aria-label="保存或分享用药卡" title="保存用药卡"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V3m-5 5 5-5 5 5M5 13v7h14v-7"/></svg></button>
+          </div>
+        </div>
+        <div class="sample-notice" id="sampleNotice">这是演示示例，不是您的药。添加自己的药盒后，这里会自动切换。</div>
+        <div id="medicineEmpty" class="medicine-empty" hidden>
+          <span class="empty-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16v14H4zM9 7V3h6v4M4 12h16"/></svg></span>
+          <h2>药箱里还没有正在使用的药</h2>
+          <p>拍一张药盒照片，添加您自己的药。停用的药也会保留在药箱里。</p>
+          <button class="primary-button" data-open="upload">添加我的药盒</button>
+        </div>
+        <div id="medicineContent">
+          <div class="medicine-title-row">
+            <div><p class="medicine-category" id="medicineCategory">降压药 · 处方药</p><h2 id="medicine-title">苯磺酸氨氯地平片</h2><p class="medicine-spec" id="medicineSpec">5mg × 7 片/板 × 2 板</p></div>
+            <div class="pill-visual" id="pillVisual" aria-hidden="true"><span></span><span></span><span></span><span></span></div>
+            <img class="medicine-photo" id="medicinePhoto" alt="已上传的药盒照片" hidden>
+          </div>
+
+          <div class="dose-highlight">
+            <div class="dose-number"><small id="doseLead">每天</small><strong id="doseCount">1</strong><small id="doseUnit">次</small></div>
+            <div class="dose-copy"><span>每次 <b id="doseAmount">1 片</b> <span id="doseMg">（5mg）</span></span><strong id="doseSchedule">固定时间服用</strong><p id="doseTiming">饭前饭后都可以，每天尽量同一时间。</p></div>
+          </div>
+
+          <div class="medicine-details">
+            <article class="detail-block">
+              <span class="detail-icon green"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3h8v5a4 4 0 0 1-8 0zM8 5H4v2a4 4 0 0 0 4 4m8-6h4v2a4 4 0 0 1-4 4M12 12v8m-4 1h8"/></svg></span>
+              <div><h3>怎么吃</h3><p id="usageText">通常成人一次 <b>5mg</b>，每日 1 次。请以医生或药师交代为准。</p></div>
+            </article>
+            <article class="detail-block">
+              <span class="detail-icon amber"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 10 18H2z"/><path d="M12 9v5m0 3v.1"/></svg></span>
+              <div><h3>要留意</h3><p id="cautionText">可能出现头晕、脚踝水肿。起身慢一点，不适持续请及时就医。</p></div>
+            </article>
+            <article class="detail-block">
+              <span class="detail-icon blue"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></span>
+              <div><h3>忘了吃怎么办</h3><p id="missedText">想起时补服；若已接近下一次，不要加倍，按原时间服用。</p></div>
+            </article>
+          </div>
+
+          <div class="voice-actions">
+            <button class="primary-button" id="listenButton"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m11 5-6 4H2v6h3l6 4zM15 9a4 4 0 0 1 0 6m3-9a8 8 0 0 1 0 12"/></svg><span>听一听用药说明</span></button>
+            <button class="secondary-button" data-open="ask"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 10v2a7 7 0 0 0 14 0v-2m-7 9v3"/></svg>语音问一问</button>
+          </div>
+          <p class="medical-note">药品信息来自照片识别与核对，仅作科普参考，不能替代医生或药师的诊断与用药建议。</p>
+        </div>
+      </section>
+    </div>
+
+    <section class="quick-grid" aria-label="更多用药功能">
+      <article class="quick-card interaction-card">
+        <div class="quick-card-top"><span class="quick-icon sage"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 4v6a4 4 0 0 0 8 0V4M6 4h4m4 0h4M12 14v7m-3-3 3 3 3-3"/></svg></span><span class="mini-tag" id="interactionTag">暂未发现冲突</span></div>
+        <h2>用药冲突自查</h2>
+        <p id="interactionSummary">已检查 <b>1</b> 种药物，同服更安心。</p>
+        <button class="card-link" data-open="interaction">查看 / 添加药物 <span>→</span></button>
+      </article>
+      <article class="quick-card food-drug-card">
+        <div class="quick-card-top"><span class="quick-icon teal"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2v20M2 12h20"/><path d="M7 7h10v4H7zM7 17h10v4H7z"/></svg></span><span class="mini-tag">药食搭配</span></div>
+        <h2>药食冲突</h2>
+        <p>查一查正在吃的药，有哪些食物要避开。</p>
+        <button class="card-link" data-open="drugFood">查看药食禁忌 <span>→</span></button>
+      </article>
+
+      <article class="quick-card food-food-card">
+        <div class="quick-card-top"><span class="quick-icon lavender"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3c-4 4-6 7-6 10a6 6 0 0 0 12 0c0-3-2-6-6-10z"/><path d="M9 21h6"/></svg></span><span class="mini-tag">食物搭配</span></div>
+        <h2>食食相克</h2>
+        <p>勾选今天吃的食物，看看有没有传统说法里的搭配禁忌。</p>
+        <button class="card-link" data-open="foodFood">查看食物相克 <span>→</span></button>
+      </article>
+
+      <article class="quick-card taken-card">
+        <div class="quick-card-top"><span class="quick-icon peach"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/></svg></span><span class="mini-tag warm" id="takenTag">今天还没吃</span></div>
+        <h2>今天吃了吗？</h2>
+        <p id="takenCardText">今天 08:00 · 苯磺酸氨氯地平片 1 片</p>
+        <button class="take-button" id="takeButton"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 4 4L19 6"/></svg><span>我已服药</span></button>
+      </article>
+
+      <article class="quick-card family-card">
+        <div class="family-avatars" aria-hidden="true"><span>我</span><span>家</span><i>＋</i></div>
+        <span class="mini-tag blue-tag">已绑定家人</span>
+        <h2>让子女少一份担心</h2>
+        <p>家人可查看服药记录，仅共享用药信息。</p>
+        <button class="card-link" data-open="family">查看家人端 <span>→</span></button>
+      </article>
+    </section>
+
+    <footer class="site-footer"><span>银安药伴 · 让每一份牵挂，都有回应</span><button class="footer-link" data-open="tutorial">免登录使用教程</button><span>演示原型 · 数据仅保存在本机</span></footer>
+  </main>
+
+  <dialog id="modal" class="modal" aria-labelledby="modalTitle">
+    <div class="modal-header"><div><p class="modal-eyebrow" id="modalEyebrow">银安药伴</p><h2 id="modalTitle"></h2></div><button class="close-button" id="closeModal" aria-label="关闭">×</button></div>
+    <div class="modal-body" id="modalBody"></div>
+  </dialog>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"><span class="toast-check">✓</span><span id="toastText"></span></div>
+  <script src="{{ url_for('static', filename='js/main.js') }}"></script>
+</body>
+</html>
