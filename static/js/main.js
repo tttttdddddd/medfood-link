@@ -643,7 +643,7 @@ const modalViews = {
       ${active.length ? active.map(med => `<div class="med-option selected"><span class="med-option-icon">${escapeHtml(med.name.slice(0, 1))}</span><span><strong>${escapeHtml(med.name)}</strong><small>${escapeHtml(med.frequency)} · ${escapeHtml(med.doseAmount)} · ${escapeHtml(med.time)}</small></span><span class="med-check">${takenRecord(med.id) ? '✓' : '·'}</span></div>`).join('') : '<div class="cabinet-empty">暂无正在使用的药物</div>'}
       <h3 class="modal-section-title">绑定的家人</h3>
       <div id="familyList"><div class="cabinet-empty">加载中…</div></div>
-      <div class="suggest-box">
+      <div class="suggest-box family-form">
         <label class="field-label">家人称呼 / 姓名</label>
         <input id="famName" class="search-input" type="text" placeholder="例如：女儿、儿子">
         <label class="field-label">手机号</label>
