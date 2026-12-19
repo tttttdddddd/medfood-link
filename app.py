@@ -1,5 +1,5 @@
 import os
-from flask import Flask, render_template, jsonify
+from flask import Flask, render_template, jsonify, request
 from flask_sqlalchemy import SQLAlchemy
 
 app = Flask(__name__)
@@ -48,6 +48,17 @@ class FoodFoodConflict(db.Model):
     food1 = db.Column(db.String(100))
     food2 = db.Column(db.String(100))
     risk = db.Column(db.Text)
+
+
+# 6. 用户提交、待管理员审核的补充建议
+class PendingSuggestion(db.Model):
+    id = db.Column(db.Integer, primary_key=True)
+    type = db.Column(db.String(20))        # drug_food / food_food
+    item_a = db.Column(db.String(100))     # 药名 或 食物1
+    item_b = db.Column(db.String(100))     # 食物 或 食物2
+    note = db.Column(db.Text)              # 用户补充说明
+    status = db.Column(db.String(20), default='pending')  # pending / approved / rejected
+    created_at = db.Column(db.DateTime, default=db.func.now())
 
 
 DRUG_FOOD_SEED = [
@@ -133,6 +144,83 @@ def api_medicines():
 def api_explains(drug_id):
     rows = DrugExplain.query.filter_by(drug_id=drug_id).all()
     return jsonify([{'crowd': r.crowd, 'text': r.explain_text} for r in rows])
+
+
+def _fmt_time(dt):
+    return dt.strftime('%Y-%m-%d %H:%M') if dt else ''
+
+
+@app.route('/api/suggestions', methods=['POST'])
+def api_add_suggestion():
+    data = request.get_json(silent=True) or {}
+    typ = (data.get('type') or '').strip()
+    item_a = (data.get('item_a') or '').strip()
+    item_b = (data.get('item_b') or '').strip()
+    note = (data.get('note') or '').strip()
+    if typ not in ('drug_food', 'food_food'):
+        return jsonify({'ok': False, 'message': '类型不合法'}), 400
+    if not item_a or not item_b:
+        return jsonify({'ok': False, 'message': '搭配双方都不能为空'}), 400
+    exists = PendingSuggestion.query.filter_by(
+        type=typ, item_a=item_a, item_b=item_b, status='pending').first()
+    if exists:
+        return jsonify({'ok': True, 'message': '该搭配已提交，等待管理员审核', 'id': exists.id})
+    row = PendingSuggestion(type=typ, item_a=item_a, item_b=item_b, note=note)
+    db.session.add(row)
+    db.session.commit()
+    return jsonify({'ok': True, 'message': '已提交，等待管理员审核', 'id': row.id})
+
+
+@app.route('/api/admin/suggestions')
+def api_admin_suggestions():
+    status = request.args.get('status')
+    query = PendingSuggestion.query
+    if status:
+        query = query.filter_by(status=status)
+    rows = query.order_by(PendingSuggestion.created_at.desc()).all()
+    return jsonify([{
+        'id': r.id,
+        'type': r.type,
+        'item_a': r.item_a,
+        'item_b': r.item_b,
+        'note': r.note or '',
+        'status': r.status,
+        'created_at': _fmt_time(r.created_at)
+    } for r in rows])
+
+
+@app.route('/api/admin/suggestions/<int:sid>/approve', methods=['POST'])
+def api_approve_suggestion(sid):
+    row = PendingSuggestion.query.get(sid)
+    if not row:
+        return jsonify({'ok': False, 'message': '记录不存在'}), 404
+    if row.status != 'pending':
+        return jsonify({'ok': False, 'message': '该建议已处理过'})
+    risk = row.note or '管理员审核后补充的搭配提醒，请以医生或药师意见为准。'
+    if row.type == 'drug_food':
+        db.session.add(DrugFoodConflict(drug_name=row.item_a, food_name=row.item_b, risk=risk))
+    else:
+        db.session.add(FoodFoodConflict(food1=row.item_a, food2=row.item_b, risk=risk))
+    row.status = 'approved'
+    db.session.commit()
+    return jsonify({'ok': True, 'message': '已通过并加入知识库'})
+
+
+@app.route('/api/admin/suggestions/<int:sid>/reject', methods=['POST'])
+def api_reject_suggestion(sid):
+    row = PendingSuggestion.query.get(sid)
+    if not row:
+        return jsonify({'ok': False, 'message': '记录不存在'}), 404
+    if row.status != 'pending':
+        return jsonify({'ok': False, 'message': '该建议已处理过'})
+    row.status = 'rejected'
+    db.session.commit()
+    return jsonify({'ok': True, 'message': '已驳回'})
+
+
+@app.route('/admin/suggestions')
+def admin_suggestions():
+    return render_template('admin.html')
 
 
 if __name__ == '__main__':

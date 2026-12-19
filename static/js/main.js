@@ -137,6 +137,22 @@ async function loadKnowledge() {
     dbDrugFoods = []; dbFoodFoods = []; dbFoodOptions = [];
   }
 }
+async function postSuggestion(payload) {
+  try {
+    const res = await fetch('/api/suggestions', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    });
+    const data = await res.json();
+    toast(data.message || (data.ok ? '已提交' : '提交失败'));
+    return !!data.ok;
+  } catch (error) {
+    toast('网络异常，提交失败');
+    return false;
+  }
+}
+
 let ocrEnginePromise;
 let ocrGeneration = 0;
 
@@ -564,6 +580,8 @@ const modalViews = {
   drugFood() {
     const meds = activeMedicines();
     const selectedFoods = state.drugFoodFoods || [];
+    const allOptions = currentFoodOptions();
+    const customSelected = selectedFoods.filter(f => !allOptions.includes(f));
     const risks = [];
     meds.forEach(med => {
       const matched = currentDrugFoods().filter(r => med.name.includes(r.drug) || r.drug.includes(med.name));
@@ -571,19 +589,67 @@ const modalViews = {
         if (selectedFoods.some(x => x === r.food || x.includes(r.food) || r.food.includes(x))) risks.push({ med: med.name, food: r.food, risk: r.risk });
       });
     });
+    const knownFoods = new Set(currentDrugFoods().map(r => r.food));
+    const unknownFoods = [...new Set(selectedFoods.filter(f => !knownFoods.has(f)))];
+    const gridFoods = [...new Set([...allOptions, ...customSelected])];
+    const defaultDrug = meds[0] ? meds[0].name : '';
+    const defaultFood = unknownFoods[0] || selectedFoods[selectedFoods.length - 1] || '';
     openModal('药食冲突', `
-      <p>勾选您正在吃的药和今天打算吃的食物，帮您看看有没有需要避开的搭配。</p>
+      <p>勾选您正在吃的药和今天打算吃的食物，帮您看看有没有需要避开的搭配；也可以直接输入名称搜索或添加。</p>
       <h3 class="modal-section-title">我的药物</h3>
       ${meds.length ? meds.map(med => `<div class="med-option selected"><span class="med-option-icon">${escapeHtml(med.name.slice(0, 1))}</span><span><strong>${escapeHtml(med.name)}</strong><small>${escapeHtml(med.frequency)}</small></span></div>`).join('') : '<div class="cabinet-empty">药箱暂无在用药物</div>'}
       <h3 class="modal-section-title">今天接触的食物 / 饮品</h3>
-      ${currentFoodOptions().map(f => `<button class="med-option ${selectedFoods.includes(f) ? 'selected' : ''}" data-dfood="${escapeHtml(f)}" aria-pressed="${selectedFoods.includes(f)}"><span class="med-option-icon">食</span><span><strong>${escapeHtml(f)}</strong></span><span class="med-check">${selectedFoods.includes(f) ? '✓' : '+'}</span></button>`).join('')}
+      <div class="search-row">
+        <input id="dfSearch" class="search-input" type="search" placeholder="搜索食物 / 饮品，或输入新名称">
+        <button class="search-add" id="dfAdd" type="button">添加</button>
+      </div>
+      <div class="option-grid" id="dfGrid">
+        ${gridFoods.map(f => {
+          const sel = selectedFoods.includes(f);
+          const isCustom = !allOptions.includes(f);
+          return `<button class="med-option ${sel ? 'selected' : ''} ${isCustom ? 'custom' : ''}" data-dfood="${escapeHtml(f)}" aria-pressed="${sel}"><span class="med-option-icon">食</span><span><strong>${escapeHtml(f)}</strong>${isCustom ? '<small class="custom-tag">自定义</small>' : ''}</span><span class="med-check">${sel ? '✓' : '+'}</span></button>`;
+        }).join('')}
+      </div>
       <div class="risk-result ${risks.length ? 'warn' : 'safe'}">
         <strong>${risks.length ? '!' : '✓'} ${risks.length ? `发现 ${risks.length} 项药食搭配需要留意` : '所选组合暂未发现典型药食冲突'}</strong>
         ${risks.map(r => `<p class="risk-line"><b>${escapeHtml(r.med)}</b> 不宜搭配 <b>${escapeHtml(r.food)}</b>：${escapeHtml(r.risk)}</p>`).join('')}
+        ${unknownFoods.length ? `<p class="risk-line unknown">${unknownFoods.map(escapeHtml).join('、')} 暂未收录，可在下方提交给管理员补充。</p>` : ''}
+      </div>
+      <div class="suggest-box">
+        <button class="link-btn" id="dfSuggestToggle" type="button">搭配未收录？提交补充建议给管理员</button>
+        <div id="dfSuggestForm" hidden>
+          <label class="field-label">药品名称</label>
+          <input id="dfItemA" class="search-input" type="text" value="${escapeHtml(defaultDrug)}" placeholder="药品名称">
+          <label class="field-label">搭配食物 / 饮品</label>
+          <input id="dfItemB" class="search-input" type="text" value="${escapeHtml(defaultFood)}" placeholder="食物 / 饮品">
+          <label class="field-label">补充说明（选填）</label>
+          <textarea id="dfNote" class="search-input" rows="2" placeholder="例如：听说这种药不能和某食物一起吃，想请管理员核实"></textarea>
+          <button class="modal-action" id="dfSubmit" type="button">提交审核</button>
+        </div>
       </div>
       <p class="help-copy">示例规则仅作科普参考，具体忌口请以医生、药师或药品说明书为准。</p>
       <button class="modal-action" id="doneDrugFood">检查完成</button>
     `, '安全搭配');
+    // 搜索过滤
+    const dfSearch = $('#dfSearch');
+    if (dfSearch) dfSearch.addEventListener('input', () => {
+      const q = dfSearch.value.trim();
+      $$('#dfGrid [data-dfood]', $('#modalBody')).forEach(btn => {
+        btn.style.display = btn.dataset.dfood.includes(q) ? '' : 'none';
+      });
+    });
+    // 添加自定义食物 / 饮品
+    const dfAdd = $('#dfAdd');
+    if (dfAdd) dfAdd.addEventListener('click', () => {
+      const val = (dfSearch ? dfSearch.value : '').trim();
+      if (!val) { toast('请先输入食物 / 饮品名称'); return; }
+      state.drugFoodFoods = state.drugFoodFoods || [];
+      if (state.drugFoodFoods.includes(val)) { toast('该食物已在已选列表'); }
+      else { state.drugFoodFoods = [...state.drugFoodFoods, val]; storage.set('drugFoodFoods', state.drugFoodFoods); }
+      modalViews.drugFood();
+      const ni = $('#dfSearch'); if (ni) ni.focus();
+    });
+    // 勾选 / 取消
     $$('[data-dfood]', $('#modalBody')).forEach(button => button.addEventListener('click', () => {
       const f = button.dataset.dfood;
       state.drugFoodFoods = state.drugFoodFoods || [];
@@ -591,10 +657,26 @@ const modalViews = {
       storage.set('drugFoodFoods', state.drugFoodFoods);
       modalViews.drugFood();
     }));
+    // 建议表单
+    const dfToggle = $('#dfSuggestToggle'), dfForm = $('#dfSuggestForm');
+    if (dfToggle && dfForm) dfToggle.addEventListener('click', () => { dfForm.hidden = !dfForm.hidden; });
+    const dfSubmit = $('#dfSubmit');
+    if (dfSubmit) dfSubmit.addEventListener('click', async () => {
+      const a = ($('#dfItemA').value || '').trim();
+      const b = ($('#dfItemB').value || '').trim();
+      const note = ($('#dfNote').value || '').trim();
+      if (!a || !b) { toast('搭配双方都要填写'); return; }
+      dfSubmit.disabled = true;
+      const ok = await postSuggestion({ type: 'drug_food', item_a: a, item_b: b, note });
+      dfSubmit.disabled = false;
+      if (ok && dfForm) dfForm.hidden = true;
+    });
     $('#doneDrugFood').addEventListener('click', closeModal);
   },
   foodFood() {
     const selected = state.foodFoods || [];
+    const allOptions = currentFoodOptions();
+    const customSelected = selected.filter(f => !allOptions.includes(f));
     const risks = [];
     for (let i = 0; i < selected.length; i++) {
       for (let j = i + 1; j < selected.length; j++) {
@@ -603,17 +685,66 @@ const modalViews = {
         if (rule) risks.push({ a, b, risk: rule.risk });
       }
     }
+    const knownNames = new Set();
+    currentFoodFoods().forEach(r => { knownNames.add(r.food1); knownNames.add(r.food2); });
+    const unknownFoods = [...new Set(selected.filter(f => !knownNames.has(f)))];
+    const gridFoods = [...new Set([...allOptions, ...customSelected])];
+    const defaultA = selected[0] || '';
+    const defaultB = selected[1] || unknownFoods[0] || '';
     openModal('食食相克', `
-      <p>勾选今天吃的两种或以上食物，对照传统说法看看有没有搭配禁忌。</p>
+      <p>勾选今天吃的两种或以上食物，对照传统说法看看有没有搭配禁忌；也可以直接输入名称搜索或添加。</p>
       <h3 class="modal-section-title">今天吃的食物</h3>
-      ${currentFoodOptions().map(f => `<button class="med-option ${selected.includes(f) ? 'selected' : ''}" data-ffood="${escapeHtml(f)}" aria-pressed="${selected.includes(f)}"><span class="med-option-icon">食</span><span><strong>${escapeHtml(f)}</strong></span><span class="med-check">${selected.includes(f) ? '✓' : '+'}</span></button>`).join('')}
+      <div class="search-row">
+        <input id="ffSearch" class="search-input" type="search" placeholder="搜索食物，或输入新名称">
+        <button class="search-add" id="ffAdd" type="button">添加</button>
+      </div>
+      <div class="option-grid" id="ffGrid">
+        ${gridFoods.map(f => {
+          const sel = selected.includes(f);
+          const isCustom = !allOptions.includes(f);
+          return `<button class="med-option ${sel ? 'selected' : ''} ${isCustom ? 'custom' : ''}" data-ffood="${escapeHtml(f)}" aria-pressed="${sel}"><span class="med-option-icon">食</span><span><strong>${escapeHtml(f)}</strong>${isCustom ? '<small class="custom-tag">自定义</small>' : ''}</span><span class="med-check">${sel ? '✓' : '+'}</span></button>`;
+        }).join('')}
+      </div>
       <div class="risk-result ${risks.length ? 'warn' : 'safe'}">
         <strong>${risks.length ? '!' : '✓'} ${risks.length ? `发现 ${risks.length} 组传统搭配提醒` : '所选食物暂未查到传统相克说法'}</strong>
         ${risks.map(r => `<p class="risk-line"><b>${escapeHtml(r.a)}</b> × <b>${escapeHtml(r.b)}</b>：${escapeHtml(r.risk)}</p>`).join('')}
+        ${unknownFoods.length ? `<p class="risk-line unknown">${unknownFoods.map(escapeHtml).join('、')} 暂未收录，可在下方提交给管理员补充。</p>` : ''}
+      </div>
+      <div class="suggest-box">
+        <button class="link-btn" id="ffSuggestToggle" type="button">搭配未收录？提交补充建议给管理员</button>
+        <div id="ffSuggestForm" hidden>
+          <label class="field-label">食物 1</label>
+          <input id="ffItemA" class="search-input" type="text" value="${escapeHtml(defaultA)}" placeholder="食物名称">
+          <label class="field-label">食物 2</label>
+          <input id="ffItemB" class="search-input" type="text" value="${escapeHtml(defaultB)}" placeholder="食物名称">
+          <label class="field-label">补充说明（选填）</label>
+          <textarea id="ffNote" class="search-input" rows="2" placeholder="例如：听说这两种食物不宜一起吃，想请管理员核实"></textarea>
+          <button class="modal-action" id="ffSubmit" type="button">提交审核</button>
+        </div>
       </div>
       <p class="help-copy">食物相克多为传统民间说法，个体差异较大，不能替代医学判断；如有不适请及时就医。</p>
       <button class="modal-action" id="doneFoodFood">检查完成</button>
     `, '食物搭配');
+    // 搜索过滤
+    const ffSearch = $('#ffSearch');
+    if (ffSearch) ffSearch.addEventListener('input', () => {
+      const q = ffSearch.value.trim();
+      $$('#ffGrid [data-ffood]', $('#modalBody')).forEach(btn => {
+        btn.style.display = btn.dataset.ffood.includes(q) ? '' : 'none';
+      });
+    });
+    // 添加自定义食物
+    const ffAdd = $('#ffAdd');
+    if (ffAdd) ffAdd.addEventListener('click', () => {
+      const val = (ffSearch ? ffSearch.value : '').trim();
+      if (!val) { toast('请先输入食物名称'); return; }
+      state.foodFoods = state.foodFoods || [];
+      if (state.foodFoods.includes(val)) { toast('该食物已在已选列表'); }
+      else { state.foodFoods = [...state.foodFoods, val]; storage.set('foodFoods', state.foodFoods); }
+      modalViews.foodFood();
+      const ni = $('#ffSearch'); if (ni) ni.focus();
+    });
+    // 勾选 / 取消
     $$('[data-ffood]', $('#modalBody')).forEach(button => button.addEventListener('click', () => {
       const f = button.dataset.ffood;
       state.foodFoods = state.foodFoods || [];
@@ -621,6 +752,20 @@ const modalViews = {
       storage.set('foodFoods', state.foodFoods);
       modalViews.foodFood();
     }));
+    // 建议表单
+    const ffToggle = $('#ffSuggestToggle'), ffForm = $('#ffSuggestForm');
+    if (ffToggle && ffForm) ffToggle.addEventListener('click', () => { ffForm.hidden = !ffForm.hidden; });
+    const ffSubmit = $('#ffSubmit');
+    if (ffSubmit) ffSubmit.addEventListener('click', async () => {
+      const a = ($('#ffItemA').value || '').trim();
+      const b = ($('#ffItemB').value || '').trim();
+      const note = ($('#ffNote').value || '').trim();
+      if (!a || !b) { toast('搭配双方都要填写'); return; }
+      ffSubmit.disabled = true;
+      const ok = await postSuggestion({ type: 'food_food', item_a: a, item_b: b, note });
+      ffSubmit.disabled = false;
+      if (ok && ffForm) ffForm.hidden = true;
+    });
     $('#doneFoodFood').addEventListener('click', closeModal);
   },
   ask() {

@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>管理员审核 · 补充建议</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+  <style>
+    .admin-wrap { max-width: 960px; margin: 0 auto; padding: 24px 16px 60px; }
+    .admin-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 18px; }
+    .admin-head h1 { font-size: 22px; color: #1d5748; }
+    .admin-head a { color: #1d5748; text-decoration: none; font-size: 14px; }
+    .filter-tabs { display: flex; gap: 8px; margin-bottom: 16px; flex-wrap: wrap; }
+    .filter-tabs button { border: 1px solid #d8d2c2; background: #fff; border-radius: 20px; padding: 6px 14px; font-size: 14px; cursor: pointer; }
+    .filter-tabs button.active { background: #1d5748; color: #fff; border-color: #1d5748; }
+    table.admin-table { width: 100%; border-collapse: collapse; background: #fff; border-radius: 14px; overflow: hidden; box-shadow: 0 2px 10px rgba(0,0,0,.06); }
+    .admin-table th, .admin-table td { padding: 12px 14px; text-align: left; border-bottom: 1px solid #eee7d8; font-size: 14px; vertical-align: middle; }
+    .admin-table th { background: #f5f3ec; color: #5a5340; font-weight: 600; }
+    .pair { font-weight: 600; color: #222; }
+    .note { color: #6b6450; max-width: 220px; }
+    .status { display: inline-block; border-radius: 12px; padding: 2px 10px; font-size: 13px; }
+    .status.pending { background: #fdf0dd; color: #a86a12; }
+    .status.approved { background: #e3f2ea; color: #1d7a4d; }
+    .status.rejected { background: #eee; color: #777; }
+    .type-tag { color: #1d5748; background: #eef4f1; border-radius: 8px; padding: 2px 8px; font-size: 13px; }
+    .row-actions { display: flex; gap: 8px; }
+    .btn-pass, .btn-reject { border: 0; border-radius: 10px; padding: 7px 14px; font-size: 14px; cursor: pointer; }
+    .btn-pass { background: #1d7a4d; color: #fff; }
+    .btn-reject { background: #f0e9d8; color: #5a5340; }
+    .admin-empty { text-align: center; color: #8a8268; padding: 40px 0; }
+    @media (max-width: 640px) {
+      .admin-table th:nth-child(5), .admin-table td:nth-child(5) { display: none; }
+      .note { max-width: 120px; }
+    }
+  </style>
+</head>
+<body>
+  <div class="admin-wrap">
+    <div class="admin-head">
+      <h1>补充建议审核</h1>
+      <a href="{{ url_for('index') }}">← 返回首页</a>
+    </div>
+    <div class="filter-tabs" id="filterTabs">
+      <button data-status="pending" class="active">待审核</button>
+      <button data-status="approved">已通过</button>
+      <button data-status="rejected">已驳回</button>
+      <button data-status="">全部</button>
+    </div>
+    <table class="admin-table">
+      <thead>
+        <tr>
+          <th>类型</th>
+          <th>搭配</th>
+          <th>补充说明</th>
+          <th>提交时间</th>
+          <th>状态</th>
+          <th>操作</th>
+        </tr>
+      </thead>
+      <tbody id="suggestionBody">
+        <tr><td colspan="6" class="admin-empty">加载中…</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <script>
+    const TYPE_LABEL = { drug_food: '药食冲突', food_food: '食食相克' };
+    const STATUS_LABEL = { pending: '待审核', approved: '已通过', rejected: '已驳回' };
+    let currentStatus = 'pending';
+
+    function esc(v) {
+      return String(v ?? '').replace(/[&<>'"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', "'": '&#39;', '"': '&quot;' }[c]));
+    }
+
+    async function loadSuggestions() {
+      const qs = currentStatus ? `?status=${encodeURIComponent(currentStatus)}` : '';
+      const res = await fetch('/api/admin/suggestions' + qs);
+      const rows = await res.json();
+      const body = document.getElementById('suggestionBody');
+      if (!rows.length) {
+        body.innerHTML = '<tr><td colspan="6" class="admin-empty">暂无相关建议</td></tr>';
+        return;
+      }
+      body.innerHTML = rows.map(r => `
+        <tr>
+          <td><span class="type-tag">${esc(TYPE_LABEL[r.type] || r.type)}</span></td>
+          <td class="pair">${esc(r.item_a)} × ${esc(r.item_b)}</td>
+          <td class="note">${esc(r.note) || '—'}</td>
+          <td>${esc(r.created_at)}</td>
+          <td><span class="status ${r.status}">${esc(STATUS_LABEL[r.status] || r.status)}</span></td>
+          <td>
+            ${r.status === 'pending' ? `
+              <div class="row-actions">
+                <button class="btn-pass" data-act="approve" data-id="${r.id}">通过</button>
+                <button class="btn-reject" data-act="reject" data-id="${r.id}">驳回</button>
+              </div>` : '<span class="admin-empty" style="padding:0">—</span>'}
+          </td>
+        </tr>`).join('');
+    }
+
+    document.getElementById('filterTabs').addEventListener('click', e => {
+      const btn = e.target.closest('button');
+      if (!btn) return;
+      currentStatus = btn.dataset.status;
+      document.querySelectorAll('#filterTabs button').forEach(b => b.classList.toggle('active', b === btn));
+      loadSuggestions();
+    });
+
+    document.getElementById('suggestionBody').addEventListener('click', async e => {
+      const btn = e.target.closest('button[data-act]');
+      if (!btn) return;
+      const id = btn.dataset.id;
+      const act = btn.dataset.act;
+      const res = await fetch(`/api/admin/suggestions/${id}/${act}`, { method: 'POST' });
+      const data = await res.json();
+      alert(data.message || '操作完成');
+      loadSuggestions();
+    });
+
+    loadSuggestions();
+  </script>
+</body>
+</html>

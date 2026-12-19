@@ -524,3 +524,15 @@ button:active { transform: scale(.98); }
 
 /* 冲突结果条目 */
 .risk-result .risk-line b { color: var(--text); }
+/* 冲突弹窗：搜索、自定义项、提交建议 */
+.search-row { display: flex; gap: 10px; margin: 12px 0; }
+.search-input { flex: 1; min-width: 0; padding: 12px 14px; border: 1px solid var(--border); border-radius: 14px; background: var(--surface); color: var(--text); font-size: calc(15px * var(--font-scale)); }
+.search-add { flex-shrink: 0; padding: 12px 18px; border: 0; border-radius: 14px; background: var(--green); color: var(--site-on-accent); font-weight: 700; font-size: calc(15px * var(--font-scale)); cursor: pointer; }
+.option-grid { display: flex; flex-direction: column; gap: 10px; }
+.med-option.custom { border-style: dashed; border-color: var(--amber); }
+.custom-tag { display: inline-block; margin-top: 2px; color: var(--amber); font-size: calc(11px * var(--font-scale)); }
+.suggest-box { margin-top: 18px; }
+.link-btn { background: none; border: 0; color: var(--green); font-weight: 700; font-size: calc(14px * var(--font-scale)); cursor: pointer; padding: 0; text-decoration: underline; }
+#dfSuggestForm, #ffSuggestForm { margin-top: 14px; display: flex; flex-direction: column; gap: 10px; }
+.field-label { font-size: calc(13px * var(--font-scale)); color: var(--muted); margin-top: 4px; }
+.risk-line.unknown { color: var(--amber); }
