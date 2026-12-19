@@ -36,3 +36,6 @@ Thumbs.db
 *.log
 logs/
 *.tmp
+
+# 数据库备份归档
+backups/

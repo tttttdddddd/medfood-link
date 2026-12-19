@@ -2,16 +2,63 @@ import os
 import random
 import time
 import re
-from flask import Flask, render_template, jsonify, request
+import logging
+from logging.handlers import TimedRotatingFileHandler
+from flask import Flask, render_template, jsonify, request, g
 from flask_sqlalchemy import SQLAlchemy
 
 app = Flask(__name__)
-os.makedirs(app.instance_path, exist_ok=True)
-# 本地开发使用 SQLite；部署到阿里云 MySQL 时改为：
-# app.config['SQLALCHEMY_DATABASE_URI'] = 'mysql+pymysql://用户名:密码@localhost:3306/yaoban?charset=utf8mb4'
-app.config['SQLALCHEMY_DATABASE_URI'] = 'sqlite:///yaoban.db'
+
+# 密钥从环境变量读取；未设置时生成随机值（重启后会话失效，仅限本地兜底）
+app.config['SECRET_KEY'] = os.environ.get('SECRET_KEY') or os.urandom(24).hex()
+
+# 数据库连接：默认本地 SQLite；部署 MySQL 时在环境变量 DATABASE_URI 中配置
+# 示例：mysql+pymysql://用户名:强密码@127.0.0.1:3306/yaoban?charset=utf8mb4
+app.config['SQLALCHEMY_DATABASE_URI'] = os.environ.get(
+    'DATABASE_URI', 'sqlite:///yaoban.db')
 app.config['SQLALCHEMY_TRACK_MODIFICATIONS'] = False
+
+# 生产环境默认关闭调试；仅当 FLASK_DEBUG=1 时开启
+app.config['DEBUG'] = os.environ.get('FLASK_DEBUG', '0') == '1'
+
 db = SQLAlchemy(app)
+
+# ---------- 日志：按天轮转，保留 14 天，UTF-8 ----------
+def _setup_logging():
+    log_dir = os.path.abspath(os.path.join(app.instance_path, '..', 'logs'))
+    os.makedirs(log_dir, exist_ok=True)
+    fmt = logging.Formatter('%(asctime)s %(levelname)s %(name)s %(message)s')
+    file_handler = TimedRotatingFileHandler(
+        os.path.join(log_dir, 'yaoban.log'), when='D', interval=1,
+        backupCount=14, encoding='utf-8')
+    file_handler.setFormatter(fmt)
+    file_handler.setLevel(logging.INFO)
+    app.logger.addHandler(file_handler)
+    app.logger.setLevel(logging.INFO)
+
+
+_setup_logging()
+
+
+@app.before_request
+def _start_timer():
+    g._start = time.time()
+
+
+@app.after_request
+def _security_headers(response):
+    response.headers['X-Content-Type-Options'] = 'nosniff'
+    response.headers['X-Frame-Options'] = 'DENY'
+    response.headers['Referrer-Policy'] = 'no-referrer-when-downgrade'
+    response.headers['Content-Security-Policy'] = (
+        "default-src 'self'; img-src 'self' data:; "
+        "style-src 'self' 'unsafe-inline'; script-src 'self'; "
+        "font-src 'self'; connect-src 'self'")
+    app.logger.info('%s %s -> %s (%.0fms) ip=%s',
+                    request.method, request.path, response.status_code,
+                    (time.time() - getattr(g, '_start', time.time())) * 1000,
+                    request.remote_addr)
+    return response
 
 
 # 1. 药品档案
@@ -378,4 +425,4 @@ def admin_suggestions():
 
 
 if __name__ == '__main__':
-    app.run(debug=True)
+    app.run(host='127.0.0.1', port=5000, debug=app.config['DEBUG'])

@@ -7,3 +7,11 @@ SQLAlchemy==2.1.10
 # 漏服提醒会自动降级为本地留痕演示（sms_log 表记录），不影响其他功能。
 # alibabacloud_dysmsapi20170525
 # alibabacloud_tea_openapi
+# 生产 WSGI 服务器
+gunicorn==23.0.0
+
+# 若部署 MySQL 数据库再安装；SQLite 原型不需要
+# PyMySQL==1.1.1
+
+# 备份文件上传阿里云 OSS 时再安装
+# oss2==2.19.1
