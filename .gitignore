@@ -1,4 +1,4 @@
-# 虚拟环境
+# 虚拟环境与依赖
 venv/
 .venv/
 env/
@@ -13,11 +13,26 @@ instance/*.db
 instance/*.db-journal
 *.sqlite3
 
+# 环境变量与密钥（禁止提交）
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+id_rsa
+id_rsa.pub
+secrets.json
+credentials.json
+
 # IDE / 系统
 .idea/
 .vscode/
 .DS_Store
 Thumbs.db
 
-# 日志
+# 日志与临时文件
 *.log
+logs/
+*.tmp
