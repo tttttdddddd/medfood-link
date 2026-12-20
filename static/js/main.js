@@ -416,7 +416,7 @@ function renderAll() {
 }
 
 const modal = $('#modal');
-function openModal(title, content, eyebrow = '银安药伴', wide = false) {
+function openModal(title, content, eyebrow = '药时知鉴', wide = false) {
   stopSpeech();
   delete modal.dataset.ocr;
   modal.classList.toggle('wide', wide);
@@ -485,7 +485,7 @@ const modalViews = {
     }
     const renderAuth = (mode = 'login') => {
       const register = mode === 'register';
-      openModal(register ? '注册本机账户' : '登录银安药伴', `
+      openModal(register ? '注册本机账户' : '登录药时知鉴', `
         <p>${register ? '设置一个容易记住的称呼和密码。' : '欢迎回来。请输入这台设备上的本机账户。'}</p>
         <div class="auth-tabs" role="tablist" aria-label="账户操作">
           <button role="tab" aria-selected="${!register}" data-auth-mode="login">登录</button>
@@ -545,7 +545,7 @@ const modalViews = {
   },
   tutorial() {
     openModal('不上传，也能先体验', `
-      <p class="tutorial-lead">不用注册，也不用上传照片。跟着下面五步，先熟悉银安药伴。</p>
+      <p class="tutorial-lead">不用注册，也不用上传照片。跟着下面五步，先熟悉药时知鉴。</p>
       <ol class="tutorial-steps">
         <li><span>1</span><div><strong>先看示例，不当成自己的药</strong><p>首页降压药只是演示。页面会明确标注“不是我的药”。</p></div></li>
         <li><span>2</span><div><strong>把字调大，开启护眼模式</strong><p>右上角点 A＋＋，再点月亮。药品名称和每次用量都会变大。</p></div></li>
@@ -924,8 +924,8 @@ const modalViews = {
   reminder() {
     const isElder = state.profile === 'elder';
     const intro = isElder
-      ? '到时间后，银安药伴会在本机语音提醒您；若到点未确认服用，会同时向已绑定的家人发送漏服提醒。'
-      : '到时间后，银安药伴会在这台设备上语音提醒您。';
+      ? '到时间后，药时知鉴会在本机语音提醒您；若到点未确认服用，会同时向已绑定的家人发送漏服提醒。'
+      : '到时间后，药时知鉴会在这台设备上语音提醒您。';
     const note = isElder
       ? '本机提醒需要页面保持打开；漏服家人提醒在到点未确认时由后台触发，家人联系方式在“我的家人”中绑定。'
       : '这是本机提醒：只有页面保持打开时才会检查时间，不会向家人发送消息。';
@@ -1544,15 +1544,15 @@ function showMedicineForm(image, existing = null, recognized = null) {
 $('#shareButton').addEventListener('click', async () => {
   const med = currentMedicine();
   if (!med) return;
-  const card = `银安药伴 · 用药卡\n\n药品：${med.name}\n规格：${med.spec || '未填写'}\n用法：${med.frequency}，每次${med.doseAmount}。${med.schedule}。${med.timing}\n注意：${med.caution}\n提醒：${med.active ? '正在使用' : '已停用，信息保留'}。请以医生或药师意见为准。`;
+  const card = `药时知鉴 · 用药卡\n\n药品：${med.name}\n规格：${med.spec || '未填写'}\n用法：${med.frequency}，每次${med.doseAmount}。${med.schedule}。${med.timing}\n注意：${med.caution}\n提醒：${med.active ? '正在使用' : '已停用，信息保留'}。请以医生或药师意见为准。`;
   if (navigator.share) {
-    try { await navigator.share({ title: '银安药伴 · 用药卡', text: card }); return; } catch (error) { if (error.name === 'AbortError') return; }
+    try { await navigator.share({ title: '药时知鉴 · 用药卡', text: card }); return; } catch (error) { if (error.name === 'AbortError') return; }
   }
   const blob = new Blob([card], { type: 'text/plain;charset=utf-8' });
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
   link.href = url;
-  link.download = '银安药伴-用药卡.txt';
+  link.download = '药时知鉴-用药卡.txt';
   link.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
   toast('用药卡已保存，可打印给家人看');
@@ -1589,7 +1589,7 @@ function checkReminder() {
     const names = due.map(med => `${med.name} ${med.doseAmount}`).join('、');
     toast(`该吃药了：${names}`);
     speak(`该吃药了。${due.map(med => `${med.name}，${med.doseAmount}`).join('。')}`);
-    if ('Notification' in window && Notification.permission === 'granted') new Notification('银安药伴提醒', { body: '有药物到服用时间了' });
+    if ('Notification' in window && Notification.permission === 'granted') new Notification('药时知鉴提醒', { body: '有药物到服用时间了' });
     // 老人到点未确认服用，通知已绑定家人；成人仅做本机提醒
     if (state.profile === 'elder') notifyMissedFamily(due, time);
   }

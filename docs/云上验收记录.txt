@@ -1,4 +1,4 @@
-银安药伴 · 阿里云 ECS 云上验收记录（采集时间 2026-12-20 00:42 CST）
+药时知鉴 · 阿里云 ECS 云上验收记录（采集时间 2026-12-20 00:42 CST）
 实例 i-bp13t5r0xuq6f7oy538n（华东1·杭州） 公网 121.41.85.24  私网 192.168.0.163
 Ubuntu 22.04.5 / 2 vCPU / 1 GiB / 系统盘 ESSD 40 GiB  安全组 sg-bp13t5r0xuq6f7owcvb1
 采集方式：SSH 密钥登录后执行 systemctl / ss / sshd -T / crontab / ls / tail / openssl / ORM 统计，原始输出如下。

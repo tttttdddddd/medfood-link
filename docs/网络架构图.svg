@@ -7,7 +7,7 @@
   </defs>
 
   <rect x="0" y="0" width="980" height="660" fill="#ffffff"/>
-  <text x="490" y="34" text-anchor="middle" font-size="22" font-weight="700" fill="#1f3d30">银安药伴 · 阿里云部署网络架构图</text>
+  <text x="490" y="34" text-anchor="middle" font-size="22" font-weight="700" fill="#1f3d30">药时知鉴 · 阿里云部署网络架构图</text>
 
   <!-- 用户与终端 -->
   <rect x="60" y="70" width="190" height="72" rx="12" fill="#e8f2ec" stroke="#2f6b4f" stroke-width="1.5"/>

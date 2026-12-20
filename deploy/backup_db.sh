@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# 银安药伴数据库每日备份：归档到 backups/，保留 14 天，可选上传阿里云 OSS
+# 药时知鉴数据库每日备份：归档到 backups/，保留 14 天，可选上传阿里云 OSS
 set -euo pipefail
 
 APP_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"

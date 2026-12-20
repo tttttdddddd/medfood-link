@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# 银安药伴数据库恢复：从指定备份归档恢复 instance/yaoban.db
+# 药时知鉴数据库恢复：从指定备份归档恢复 instance/yaoban.db
 set -euo pipefail
 
 APP_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"

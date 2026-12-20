@@ -1,4 +1,4 @@
-# 银安药伴日志轮转：按天切割，保留 14 天，压缩归档
+# 药时知鉴日志轮转：按天切割，保留 14 天，压缩归档
 # 部署时复制到 /etc/logrotate.d/yaoban
 
 /opt/medfood/logs/*.log {
